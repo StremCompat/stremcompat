@@ -973,7 +973,7 @@ assert.strictEqual(pushed, true, 'leaving the player would wait for a push that 
   var listeners = {}, asked = [];
   var el = { className: '', textContent: '', addEventListener: function () {} };
   var ctx = {
-    VID: 'tt1:1:2', P: { skipIntro: 'Skip intro', skipRecap: 'Skip recap' }, mediaInfo: null, lsGet: function (k, d) { return d; },
+    VID: 'tt1:1:2', TYPE: 'series', P: { skipIntro: 'Skip intro', skipRecap: 'Skip recap', skipCredits: 'Skip credits', skipToPostCredits: 'To the scene' }, mediaInfo: null, lsGet: function (k, d) { return d; },
     v: { currentTime: 0, duration: 3000, addEventListener: function (n, fn) { (listeners[n] = listeners[n] || []).push(fn); } },
     document: { getElementById: function () { return el; } },
     xhr: function (u, cb) { asked.push(u); cb({ segments: [{ kind: 'recap', start: 0, end: 40 }, { kind: 'outro', start: 2800, end: 2990 }] }); }
@@ -997,6 +997,30 @@ assert.strictEqual(pushed, true, 'leaving the player would wait for a push that 
   at(500);
   assert.strictEqual(el.className, '', 'the button stayed after the opening');
   assert.strictEqual(ctx.creditsStart(), 2800, 'the end credits were not known');
+  /* ten seconds left after the credits: a scene after them, which the button goes to */
+  at(2850);
+  assert.strictEqual(el.textContent, 'To the scene', 'the credits followed by a scene did not offer to go to it');
+  ctx.skipNow();
+  assert.strictEqual(ctx.v.currentTime, 2990, 'the button did not go to the scene after the credits');
+})();
+/* a film's end credits are skipped to the end when nothing comes after them */
+(function () {
+  var listeners = {};
+  var el = { className: '', textContent: '', addEventListener: function () {} };
+  var ctx = {
+    VID: '', ID: 'tt9', TYPE: 'movie', P: { skipCredits: 'Skip credits', skipToPostCredits: 'To the scene' }, mediaInfo: null, lsGet: function (k, d) { return d; },
+    v: { currentTime: 0, duration: 6000, addEventListener: function (n, fn) { (listeners[n] = listeners[n] || []).push(fn); } },
+    document: { getElementById: function () { return el; } },
+    xhr: function (u, cb) { ctx.asked = u; cb({ segments: [{ kind: 'outro', start: 5800, end: 5998 }] }); }
+  };
+  vm.runInNewContext(src('player/skips.js') + ';this.skipNow=skipNow;', ctx);
+  listeners.playing[0]();
+  assert.strictEqual(ctx.asked, '/skips?vid=tt9', 'a film did not ask for its times');
+  ctx.v.currentTime = 5900;
+  listeners.timeupdate.forEach(function (fn) { fn(); });
+  assert.strictEqual(el.textContent, 'Skip credits', 'a film did not offer to skip its credits');
+  ctx.skipNow();
+  assert.strictEqual(ctx.v.currentTime, 5998, 'the credits were not skipped to their end');
 })();
 console.log('OK: settings menu shows what is in use, with episodes, chapters, torrent files, picture, speed and subtitle position.');
 console.log('OK: torrent opened again after a long pause.');

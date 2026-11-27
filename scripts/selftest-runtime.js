@@ -1535,6 +1535,11 @@ async function main() {
       'IntroDB times were not read'
     );
     assert.deepStrictEqual(
+      skips.fromIntroDb({ outro: { start_sec: 6000, end_sec: 6300 }, post_credits: { start_sec: 6300, end_sec: 6420 } }),
+      [{ kind: 'outro', start: 6000, end: 6300 }, { kind: 'post', start: 6300, end: 6420 }],
+      'the scene after the credits was not read from IntroDB'
+    );
+    assert.deepStrictEqual(
       skips.fromAniSkip({ results: [{ skipType: 'op', interval: { startTime: 13.9, endTime: 123.8 } }, { skipType: 'mixed-ed', interval: { startTime: 1300, endTime: 1390 } }] }),
       [{ kind: 'intro', start: 13.9, end: 123.8 }, { kind: 'outro', start: 1300, end: 1390 }],
       'AniSkip times were not read'

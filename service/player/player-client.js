@@ -599,6 +599,8 @@ var UI_TEXT = {
       pictureZoom: 'Fill the screen',
       skipIntro: 'Skip intro',
       skipRecap: 'Skip recap',
+      skipCredits: 'Skip credits',
+      skipToPostCredits: 'Skip to the scene after the credits',
       audioSubs: 'Audio and subtitles',
       sources: 'Sources',
       speed: 'Speed',
@@ -1201,6 +1203,8 @@ var UI_TEXT = {
       pictureZoom: 'Preencher a tela',
       skipIntro: 'Pular abertura',
       skipRecap: 'Pular recapitulação',
+      skipCredits: 'Pular créditos',
+      skipToPostCredits: 'Pular para a cena pós-créditos',
       audioSubs: 'Áudio e legendas',
       sources: 'Fontes',
       speed: 'Velocidade',
@@ -4458,9 +4462,10 @@ v.addEventListener('play', function () {
   wakePaused();
 });
 // Skip the opening and the recap, as on the big streaming apps: a button at the bottom right while
-// one is playing, and OK jumps past it. The times come from community databases (server/skips.js)
-// and from chapters named like an opening or a recap. Where the end credits begin, the
-// next-episode card shows up (up-next.js).
+// one is playing, and OK jumps past it. A film's end credits get one too, and when a scene comes
+// after the credits the button goes to it instead of the end. The times come from community
+// databases (server/skips.js) and from chapters named like them. Where an episode's end credits
+// begin, the next-episode card shows up (up-next.js), never over a scene after them.
 var skipSegments = [],
   skipShown = null,
   skipAsked = false,
@@ -4468,8 +4473,11 @@ var skipSegments = [],
 var SKIP_CHAPTERS = [
   [/^(intro|opening|op|abertura|ouverture|vorspann|apertura|sigla)\b/i, 'intro'],
   [/^(recap|previously|résumé|resumo|anteriormente|rückblick|riassunto)\b/i, 'recap'],
-  [/^(credits|end credits|ending|ed|créditos|crédits|abspann|titoli di coda)\b/i, 'outro']
+  [/^(credits|end credits|ending|ed|créditos|crédits|abspann|titoli di coda)\b/i, 'outro'],
+  [/(post|mid|after)[\s-]?credits?|p[óo]s[\s-]?cr[ée]ditos|cena p[óo]s/i, 'post']
 ];
+/* more than this after the end credits is a scene after them, even when no database says so */
+var POST_CREDITS_MIN_S = 5;
 function addSkipSegments(list) {
   for (var i = 0; i < list.length; i++) {
     var s = list[i];
@@ -4480,11 +4488,12 @@ function skipOfKind(kind) {
   for (var i = 0; i < skipSegments.length; i++) if (skipSegments[i].kind === kind) return skipSegments[i];
   return null;
 }
-/* asked once the video plays: the episode's times from the local server */
+/* asked once the video plays: the episode's or the film's times from the local server */
 function askSkips() {
-  if (skipAsked || !/^(tt\d+|kitsu:\d+):\d+:?\d*$/.test(VID)) return;
+  var vid = VID || ID;
+  if (skipAsked || !/^(tt\d+|kitsu:\d+:\d+)(:\d+:\d+)?$/.test(vid)) return;
   skipAsked = true;
-  xhr('/skips?vid=' + encodeURIComponent(VID), function (j) {
+  xhr('/skips?vid=' + encodeURIComponent(vid), function (j) {
     addSkipSegments((j && j.segments) || []);
   });
 }
@@ -4497,8 +4506,10 @@ function chapterSkips() {
     var name = String(list[i].name || '').trim(),
       end = i + 1 < list.length ? list[i + 1].t : v.duration;
     for (var k = 0; k < SKIP_CHAPTERS.length; k++)
-      if (SKIP_CHAPTERS[k][0].test(name) && end > list[i].t)
+      if (SKIP_CHAPTERS[k][0].test(name) && end > list[i].t) {
         found.push({ kind: SKIP_CHAPTERS[k][1], start: list[i].t, end: end });
+        break;
+      }
   }
   addSkipSegments(found);
 }
@@ -4507,13 +4518,35 @@ function creditsStart() {
   var outro = skipOfKind('outro');
   return outro ? outro.start : 0;
 }
+/* The scene after the end credits: a database's or a chapter's, else the video left after the
+   credits when it is longer than POST_CREDITS_MIN_S. */
+function postCredits() {
+  var post = skipOfKind('post'),
+    outro = skipOfKind('outro');
+  if (post) return post;
+  if (outro && v.duration && v.duration - outro.end > POST_CREDITS_MIN_S)
+    return { kind: 'post', start: outro.end, end: v.duration };
+  return null;
+}
+/* An opening or a recap; a film's end credits too (an episode's lead to the next-episode card),
+   or any end credits followed by a scene, which the button then goes to. */
 function activeSkip(t) {
+  var post = postCredits();
   for (var i = 0; i < skipSegments.length; i++) {
     var s = skipSegments[i];
-    if (s.kind !== 'outro' && t >= s.start && t < s.end - 1) return s;
+    if (s.kind === 'post' || t < s.start || t >= s.end - 1) continue;
+    if (s.kind !== 'outro') return s;
+    if (post) return { kind: 'topost', start: s.start, end: post.start };
+    if (TYPE === 'movie') return s;
   }
   return null;
 }
+var SKIP_LABELS = {
+  intro: 'skipIntro',
+  recap: 'skipRecap',
+  outro: 'skipCredits',
+  topost: 'skipToPostCredits'
+};
 /* Settings > Skip intro and recap: a button OK presses (the default), by itself, or never */
 var SKIP_MODE = lsGet('skipIntro', 'button');
 function checkSkip() {
@@ -4524,11 +4557,11 @@ function checkSkip() {
     skipNow();
     return;
   }
-  skipEl.textContent = s ? (s.kind === 'recap' ? P.skipRecap : P.skipIntro) : '';
+  skipEl.textContent = s ? P[SKIP_LABELS[s.kind]] : '';
   skipEl.className = s ? 'show' : '';
 }
 v.addEventListener('timeupdate', checkSkip);
-/* OK while the button shows: past the opening or the recap; false when there is none */
+/* OK while the button shows: past the opening, the recap or the credits; false when there is none */
 function skipNow() {
   if (!skipShown) return false;
   try {
@@ -4599,10 +4632,16 @@ function npGo() {
 }
 function checkNp() {
   if (!POPHREF || npDismissed || !v.duration) return;
-  /* from where the end credits begin when that is known, else in the last three minutes */
+  /* from where the end credits begin when that is known, else in the last three minutes; never
+     over a scene after the credits (skips.js), so it waits for that scene to end */
   var rem = v.duration - v.currentTime,
     credits = creditsStart(),
-    due = credits ? v.currentTime >= credits : rem <= 180;
+    post = postCredits(),
+    due = post
+      ? v.currentTime >= post.end - 1 || rem <= 2.5
+      : credits
+        ? v.currentTime >= credits
+        : rem <= 180;
   if (due && rem > 2 && !npShown) {
     npShown = true;
     paintNp();

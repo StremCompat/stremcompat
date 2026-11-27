@@ -1,6 +1,7 @@
-// Where an episode's opening, recap and end credits are, from community databases: IntroDB for
-// IMDb episodes, AniSkip for Kitsu anime (through Kitsu's link to MyAnimeList). Answers an empty
-// list when nothing is known or the databases cannot be reached.
+// Where an episode's or a film's opening, recap, end credits and a scene after the credits are,
+// from community databases: IntroDB for IMDb episodes and films, AniSkip for Kitsu anime (through
+// Kitsu's link to MyAnimeList). Answers an empty list when nothing is known or the databases cannot
+// be reached.
 
 var { fetchJson, sendJson } = require('./http-util');
 
@@ -20,12 +21,14 @@ function segment(kind, start, end) {
   return start >= 0 && end > start ? { kind: kind, start: start, end: end } : null;
 }
 
-/* {intro: {start_sec, end_sec}, recap: ..., outro: ...} */
+/* {intro: {start_sec, end_sec}, recap: ..., outro: ..., post_credits: ...}; the scene after the
+   credits is 'post' */
+var INTRODB_KINDS = { intro: 'intro', recap: 'recap', outro: 'outro', post_credits: 'post' };
 function fromIntroDb(answer) {
   var out = [];
-  ['intro', 'recap', 'outro'].forEach(function (kind) {
-    var part = answer && answer[kind],
-      found = part && segment(kind, part.start_sec, part.end_sec);
+  Object.keys(INTRODB_KINDS).forEach(function (name) {
+    var part = answer && answer[name],
+      found = part && segment(INTRODB_KINDS[name], part.start_sec, part.end_sec);
     if (found) out.push(found);
   });
   return out;
@@ -44,9 +47,12 @@ function fromAniSkip(answer) {
   return out;
 }
 
+/* an episode (season and episode given) or a film */
 function fromImdb(id, season, episode, cb) {
   fetchJson(
-    'https://api.introdb.app/segments?imdb_id=' + id + '&season=' + season + '&episode=' + episode,
+    'https://api.introdb.app/segments?imdb_id=' +
+      id +
+      (season ? '&season=' + season + '&episode=' + episode : '&is_movie=true'),
     function (answer) {
       cb(answer ? fromIntroDb(answer) : null);
     }
@@ -82,10 +88,10 @@ function fromKitsu(id, episode, cb) {
   );
 }
 
-/* /skips?vid=tt0903747:3:5 or kitsu:12:1 */
+/* /skips?vid=tt0903747:3:5, kitsu:12:1, or tt0133093 for a film */
 function skipTimes(q, res) {
   var vid = String(q.vid || ''),
-    imdb = vid.match(/^(tt\d+):(\d+):(\d+)$/),
+    imdb = vid.match(/^(tt\d+)(?::(\d+):(\d+))?$/),
     kitsu = vid.match(/^kitsu:(\d+):(\d+)$/);
   if (known[vid]) return sendJson(res, { segments: known[vid] });
   /* a database that did not answer is asked again next time */

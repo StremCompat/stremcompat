@@ -58,10 +58,16 @@ function npGo() {
 }
 function checkNp() {
   if (!POPHREF || npDismissed || !v.duration) return;
-  /* from where the end credits begin when that is known, else in the last three minutes */
+  /* from where the end credits begin when that is known, else in the last three minutes; never
+     over a scene after the credits (skips.js), so it waits for that scene to end */
   var rem = v.duration - v.currentTime,
     credits = creditsStart(),
-    due = credits ? v.currentTime >= credits : rem <= 180;
+    post = postCredits(),
+    due = post
+      ? v.currentTime >= post.end - 1 || rem <= 2.5
+      : credits
+        ? v.currentTime >= credits
+        : rem <= 180;
   if (due && rem > 2 && !npShown) {
     npShown = true;
     paintNp();
