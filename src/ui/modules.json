@@ -25,6 +25,7 @@
   "data/meta.js",
   "ui/screens.js",
   "ui/nav.js",
+  "ui/text-pages.js",
   "ui/board.js",
   "views/boards.js",
   "ui/cards.js",

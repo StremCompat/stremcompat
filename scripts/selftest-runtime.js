@@ -57,6 +57,20 @@ assert.strictEqual(
   'Coração',
   'a Windows-1252 subtitle read directly lost its accents or kept a line break'
 );
+/* Windows-1252's quotes, dashes and ellipsis (control characters in Latin-1), Cyrillic by its
+   language, UTF-16 by its byte order mark and UTF-8 without its mark */
+assert.strictEqual(
+  subtitleLib.subtitleText(Buffer.from([0x93, 0x4f, 0x6c, 0xe1, 0x94, 0x20, 0x96, 0x20, 0x85]), 'pob'),
+  '\u201cOl\u00e1\u201d \u2013 \u2026',
+  'the quotes, dashes or ellipsis of a Windows-1252 subtitle came out as control characters'
+);
+assert.strictEqual(
+  subtitleLib.subtitleText(Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]), 'rus'),
+  '\u041f\u0440\u0438\u0432\u0435\u0442',
+  'a Russian subtitle in Windows-1251 was not read as Cyrillic'
+);
+assert.strictEqual(subtitleLib.subtitleText(Buffer.from([0xff, 0xfe, 0x43, 0x00, 0xe9, 0x00]), ''), 'C\u00e9', 'a UTF-16 subtitle was not read');
+assert.strictEqual(subtitleLib.subtitleText(Buffer.from('\ufeffOl\u00e1', 'utf8'), ''), 'Ol\u00e1', 'the UTF-8 mark stayed in the text');
 var assCues = subtitleLib.parseCues(
   '[Script Info]\nTitle: x\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:05.50,0:00:07.00,Default,,0,0,0,,{\\i1}Second, with a comma\\Nline{\\i0}\nDialogue: 0,0:00:01.25,0:00:02.00,Default,,0,0,0,,First\n'
 );

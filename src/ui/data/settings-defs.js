@@ -150,7 +150,9 @@ function settingsCategories() {
       opts: [
         ['#ffffff', tx('white')],
         ['#ffe600', tx('yellow')],
-        ['#00e5ff', tx('cyan')]
+        ['#00e5ff', tx('cyan')],
+        ['#7cf29c', tx('green')],
+        ['#d9d9d9', tx('lightGray')]
       ],
       d: '#ffffff'
     },
@@ -164,14 +166,64 @@ function settingsCategories() {
       d: '#000000'
     },
     {
+      k: 'subsOutlineWidth',
+      lb: tx('subtitleOutlineWidth'),
+      opts: [
+        ['thin', tx('thin')],
+        ['normal', tx('normal')],
+        ['thick', tx('thick')]
+      ],
+      d: 'normal'
+    },
+    {
+      k: 'subsShadow',
+      lb: tx('subtitleShadow'),
+      opts: [
+        ['false', tx('disabled')],
+        ['true', tx('enabled')]
+      ],
+      d: 'false'
+    },
+    {
       k: 'subsBgStyle',
       lb: tx('subtitleBackground'),
       opts: [
         ['0', tx('none')],
-        ['1', tx('solid')],
-        ['.6', tx('transparent')]
+        ['.3', tx('light')],
+        ['.6', tx('transparent')],
+        ['1', tx('solid')]
       ],
       d: '0'
+    },
+    {
+      k: 'subsBottom',
+      lb: tx('subtitlePosition'),
+      opts: [
+        ['4', tx('low')],
+        ['8', tx('normal')],
+        ['16', tx('middle')],
+        ['24', tx('high')]
+      ],
+      d: '8'
+    },
+    {
+      k: 'subsOpacity',
+      lb: tx('subtitleOpacity'),
+      opts: [
+        ['1', '100%'],
+        ['0.8', '80%'],
+        ['0.6', '60%']
+      ],
+      d: '1'
+    },
+    {
+      k: 'subsNoSdh',
+      lb: tx('subtitleNoSdh'),
+      opts: [
+        ['false', tx('disabled')],
+        ['true', tx('enabled')]
+      ],
+      d: 'false'
     },
     {
       k: 'assStyle',

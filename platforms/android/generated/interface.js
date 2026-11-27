@@ -699,10 +699,24 @@ var UI_TEXT = {
     white: 'White',
     yellow: 'Yellow',
     cyan: 'Cyan',
+    green: 'Green',
+    lightGray: 'Light gray',
     black: 'Black',
     none: 'None',
     solid: 'Solid',
     transparent: 'Transparent',
+    light: 'Light',
+    thin: 'Thin',
+    normal: 'Normal',
+    thick: 'Thick',
+    subtitleOutlineWidth: 'Subtitle outline width',
+    subtitleShadow: 'Subtitle shadow',
+    subtitlePosition: 'Subtitle position',
+    subtitleOpacity: 'Subtitle opacity',
+    subtitleNoSdh: 'Hide sounds and speaker names',
+    low: 'Low',
+    middle: 'Middle',
+    high: 'High',
     extractRecommended: 'Extract (recommended)',
     tvNative: 'TV native',
     french: 'French',
@@ -837,6 +851,16 @@ var UI_TEXT = {
       on: 'On',
       white: 'White',
       yellow: 'Yellow',
+      cyan: 'Cyan',
+      green: 'Green',
+      lightGray: 'Light gray',
+      outlineWidth: 'Outline',
+      thin: 'Thin',
+      normal: 'Normal',
+      thick: 'Thick',
+      shadow: 'Shadow',
+      syncByEar: 'Sync by ear: press OK when you hear a line',
+      syncNowSee: 'Now press OK when its subtitle appears',
       couldNotResume: 'Could not resume playback',
       controlUnavailable: 'Playback control unavailable',
       inactive: 'Playback paused while the TV was inactive',
@@ -1276,10 +1300,24 @@ var UI_TEXT = {
     white: 'Branco',
     yellow: 'Amarelo',
     cyan: 'Ciano',
+    green: 'Verde',
+    lightGray: 'Cinza-claro',
     black: 'Preto',
     none: 'Nenhum',
     solid: 'Sólido',
     transparent: 'Transparente',
+    light: 'Leve',
+    thin: 'Fino',
+    normal: 'Normal',
+    thick: 'Grosso',
+    subtitleOutlineWidth: 'Espessura do contorno',
+    subtitleShadow: 'Sombra da legenda',
+    subtitlePosition: 'Posição da legenda',
+    subtitleOpacity: 'Opacidade da legenda',
+    subtitleNoSdh: 'Esconder sons e nomes de quem fala',
+    low: 'Baixa',
+    middle: 'No meio',
+    high: 'Alta',
     extractRecommended: 'Extrair (recomendado)',
     tvNative: 'Nativo da TV',
     french: 'Francês',
@@ -1415,6 +1453,16 @@ var UI_TEXT = {
       on: 'Ativado',
       white: 'Branco',
       yellow: 'Amarelo',
+      cyan: 'Ciano',
+      green: 'Verde',
+      lightGray: 'Cinza-claro',
+      outlineWidth: 'Contorno',
+      thin: 'Fino',
+      normal: 'Normal',
+      thick: 'Grosso',
+      shadow: 'Sombra',
+      syncByEar: 'Sincronizar ouvindo: aperte OK quando ouvir uma fala',
+      syncNowSee: 'Agora aperte OK quando a legenda dela aparecer',
       couldNotResume: 'Não foi possível continuar',
       controlUnavailable: 'Controle de reprodução indisponível',
       inactive: 'Reprodução pausada enquanto a TV estava inativa',
@@ -4819,42 +4867,87 @@ var topNav = {
     return true;
   }
 };
+/* Text longer than its box (a title's synopsis, an episode's, the Home hero's), shown a page of whole
+   lines at a time: each page stays as long as it takes to read it, then the next one slides in, and
+   the last one stays. The rolling it replaces looped for ever, cut lines in half, jumped back to the
+   top and started over on every key, which made long synopses impossible to read. */
+var PAGE_WORDS_PER_SECOND = 3.5,
+  PAGE_MIN_MS = 4000;
+function pageMs(words) {
+  return Math.max(PAGE_MIN_MS, (words / PAGE_WORDS_PER_SECOND) * 1000);
+}
+function TextPages(id) {
+  this.id = id;
+  this.text = null;
+  this.t = null;
+}
+/* back to the plain, clamped text */
+TextPages.prototype.stop = function () {
+  if (this.t) clearTimeout(this.t);
+  this.t = null;
+  var el = $(this.id);
+  if (el && / paging/.test(el.className)) {
+    el.className = el.className.replace(/ paging/g, '');
+    el.style.height = '';
+    el.textContent = this.text || '';
+  }
+};
+/* The text to show; the same text again keeps its page (a key press no longer starts it over).
+   pages: false keeps it clamped, without paging. */
+TextPages.prototype.show = function (text, pages) {
+  text = text || '';
+  if (text === this.text) return;
+  this.stop();
+  this.text = text;
+  var el = $(this.id),
+    self = this;
+  el.textContent = text;
+  if (!text || pages === false || el.scrollHeight <= el.clientHeight + 2) return;
+  /* the first page is read before the second one comes */
+  var shown = el.clientHeight / el.scrollHeight;
+  this.t = setTimeout(
+    function () {
+      self.turn();
+    },
+    pageMs(text.split(/\s+/).length * shown)
+  );
+};
+TextPages.prototype.turn = function () {
+  var el = $(this.id),
+    self = this;
+  this.t = null;
+  /* a screen left or hidden: nothing keeps running */
+  if (!el || !el.offsetHeight) return;
+  var line = parseFloat(window.getComputedStyle(el).lineHeight) || 30,
+    lines = Math.max(1, Math.round(el.clientHeight / line)),
+    page = lines * line;
+  el.style.height = page + 'px';
+  el.className += ' paging';
+  el.innerHTML = '<span class="tpg">' + esc(this.text) + '</span>';
+  var span = el.firstChild,
+    total = Math.round(span.offsetHeight / line),
+    last = Math.max(0, total - lines) * line,
+    perLine = this.text.split(/\s+/).length / Math.max(1, total),
+    at = 0;
+  if (!last) return this.stop();
+  function next() {
+    at = Math.min(at + page, last);
+    span.style.webkitTransform = span.style.transform = 'translateY(-' + at + 'px)';
+    self.t = at < last ? setTimeout(next, pageMs(lines * perLine)) : null;
+  }
+  next();
+};
 // Board engine shared by Home and Library: hero plus horizontally scrolling rows.
 /* titles too long for two lines at the hero size use a smaller one (board.css) */
 function heroTitleClass(name) {
   return String(name || '').length > 32 ? 'long' : '';
 }
 /* the hero's info line: 109 min   2026   7.8 [IMDb] */
-/* A description longer than its two lines rolls up slowly once the focus has rested for three
-   seconds, waits at the end and goes back, instead of staying cut off. Any new focus restarts it. */
-var heroRoll = { wait: null, step: null };
+/* the hero's synopsis, a page of whole lines at a time (text-pages.js); the featured titles pass by
+   themselves, so theirs stays at two lines */
+var heroPages = new TextPages('heroDesc');
 function setHeroDesc(text) {
-  var el = $('heroDesc');
-  if (heroRoll.wait) clearTimeout(heroRoll.wait);
-  if (heroRoll.step) clearInterval(heroRoll.step);
-  heroRoll.wait = heroRoll.step = null;
-  el.className = '';
-  el.scrollTop = 0;
-  el.textContent = text || '';
-  if (!text) return;
-  heroRoll.wait = setTimeout(function () {
-    /* the featured titles pass by themselves: two lines and an ellipsis, without rolling */
-    if (bodyHas('featured')) return;
-    el.className = 'roll';
-    var end = el.scrollHeight - el.clientHeight;
-    if (end <= 2) {
-      el.className = '';
-      return;
-    }
-    heroRoll.step = setInterval(function () {
-      if (el.scrollTop < end) return (el.scrollTop += 1);
-      clearInterval(heroRoll.step);
-      heroRoll.wait = setTimeout(function () {
-        el.scrollTop = 0;
-        el.className = '';
-      }, 2500);
-    }, 60);
-  }, 3000);
+  heroPages.show(text, !bodyHas('featured'));
 }
 function heroMetaHtml(m) {
   var html = '';
@@ -6670,7 +6763,9 @@ function settingsCategories() {
       opts: [
         ['#ffffff', tx('white')],
         ['#ffe600', tx('yellow')],
-        ['#00e5ff', tx('cyan')]
+        ['#00e5ff', tx('cyan')],
+        ['#7cf29c', tx('green')],
+        ['#d9d9d9', tx('lightGray')]
       ],
       d: '#ffffff'
     },
@@ -6684,14 +6779,64 @@ function settingsCategories() {
       d: '#000000'
     },
     {
+      k: 'subsOutlineWidth',
+      lb: tx('subtitleOutlineWidth'),
+      opts: [
+        ['thin', tx('thin')],
+        ['normal', tx('normal')],
+        ['thick', tx('thick')]
+      ],
+      d: 'normal'
+    },
+    {
+      k: 'subsShadow',
+      lb: tx('subtitleShadow'),
+      opts: [
+        ['false', tx('disabled')],
+        ['true', tx('enabled')]
+      ],
+      d: 'false'
+    },
+    {
       k: 'subsBgStyle',
       lb: tx('subtitleBackground'),
       opts: [
         ['0', tx('none')],
-        ['1', tx('solid')],
-        ['.6', tx('transparent')]
+        ['.3', tx('light')],
+        ['.6', tx('transparent')],
+        ['1', tx('solid')]
       ],
       d: '0'
+    },
+    {
+      k: 'subsBottom',
+      lb: tx('subtitlePosition'),
+      opts: [
+        ['4', tx('low')],
+        ['8', tx('normal')],
+        ['16', tx('middle')],
+        ['24', tx('high')]
+      ],
+      d: '8'
+    },
+    {
+      k: 'subsOpacity',
+      lb: tx('subtitleOpacity'),
+      opts: [
+        ['1', '100%'],
+        ['0.8', '80%'],
+        ['0.6', '60%']
+      ],
+      d: '1'
+    },
+    {
+      k: 'subsNoSdh',
+      lb: tx('subtitleNoSdh'),
+      opts: [
+        ['false', tx('disabled')],
+        ['true', tx('enabled')]
+      ],
+      d: 'false'
     },
     {
       k: 'assStyle',
@@ -7637,63 +7782,8 @@ function checkNewEpisodes(done) {
   }
   next();
 }
-/* A description longer than its box: after a few seconds with the page still, the text rolls slowly
-   up inside the same box, rests at the end and comes back, as TV streaming apps do; any key brings
-   it back to the top. Nothing keeps running once the title page is left. */
-var descRoll = {
-  t: null,
-  stop: function () {
-    if (this.t) clearTimeout(this.t);
-    this.t = null;
-    var el = $('dDesc');
-    if (el && / rolling/.test(el.className)) {
-      var text = el.textContent;
-      el.className = el.className.replace(/ rolling/g, '');
-      el.style.height = '';
-      el.textContent = text;
-    }
-  },
-  arm: function () {
-    var self = this;
-    this.stop();
-    this.t = setTimeout(function () {
-      self.roll();
-    }, 3000);
-  },
-  roll: function () {
-    var el = $('dDesc'),
-      self = this;
-    this.t = null;
-    if (SCR !== 'detail' || !el || el.style.display === 'none' || el.scrollHeight <= el.clientHeight + 2)
-      return;
-    var box = el.clientHeight,
-      text = el.textContent;
-    el.style.height = box + 'px';
-    el.className += ' rolling';
-    el.innerHTML = '<span class="dtx">' + esc(text) + '</span>';
-    var span = el.firstChild,
-      dist = span.offsetHeight - box;
-    if (dist <= 0) return this.stop();
-    var secs = Math.max(4, Math.round(dist / 22));
-    function move(y, s) {
-      span.style.webkitTransition = '-webkit-transform ' + s + 's linear';
-      span.style.transition = 'transform ' + s + 's linear';
-      span.style.webkitTransform = span.style.transform = 'translateY(-' + y + 'px)';
-    }
-    this.t = setTimeout(function () {
-      move(dist, secs);
-      self.t = setTimeout(
-        function () {
-          move(0, 1);
-          self.t = setTimeout(function () {
-            self.roll();
-          }, 4000);
-        },
-        (secs + 3) * 1000
-      );
-    }, 50);
-  }
-};
+/* the synopsis of the title or of the focused episode, a page of whole lines at a time (text-pages.js) */
+var descPages = new TextPages('dDesc');
 // Title detail screen: actions, seasons, episode ranges and episode list.
 var detail = {
   meta: null,
@@ -7737,7 +7827,7 @@ var detail = {
     this.epIdx = 0;
     this.seasonControlIdx = 0;
     $('dTitle').textContent = '';
-    $('dDesc').textContent = '';
+    descPages.show('');
     $('dMeta').textContent = '';
     $('dInfo').innerHTML = '';
     /* Reused image nodes must be cleared before the next metadata request. Otherwise
@@ -7800,7 +7890,7 @@ var detail = {
     $('dMeta').innerHTML =
       heroMetaHtml(m) +
       (m.genres && m.genres.length ? '<span>' + esc(m.genres.slice(0, 3).join(' · ')) + '</span>' : '');
-    $('dDesc').textContent = m.description || '';
+    descPages.show(m.description || '');
     setBg(m.background || bgOf({ id: this.id, poster: m.poster }));
   },
   render: function () {
@@ -7812,7 +7902,6 @@ var detail = {
     if (facts) info += '<div class="facts">' + esc(facts) + '</div>';
     if (m.awards) info += '<div class="awards">' + esc(m.awards) + '</div>';
     $('dInfo').innerHTML = info;
-    descRoll.arm();
     this.baseMeta = $('dMeta').innerHTML;
     this.baseInfo = info;
     this.baseDesc = m.description || '';
@@ -8053,10 +8142,11 @@ var detail = {
         (cv ? esc(episodeMetaLine(cv)) : '') +
         (rating ? '<span>  ·  ' + rating + '<b class="imdb">IMDb</b></span>' : '');
       var hidden = cv && !this.watchedMap[cv.id] && spoilerMode() !== 'off';
-      $('dDesc').textContent =
+      descPages.show(
         hidden && spoilerMode() === 'all'
           ? tx('spoilerHidden')
-          : (cv && (cv.overview || cv.description)) || '';
+          : (cv && (cv.overview || cv.description)) || ''
+      );
       if (cv && !hidden) setBg(episodeImage(cv, this.meta) || episodeFallback(this.meta, false));
       else if (cv) setBg(episodeFallback(this.meta, false));
       else if (this.meta) setBg(this.meta.background || '');
@@ -8067,7 +8157,7 @@ var detail = {
       $('dInfo').style.display = 'block';
       $('dMeta').innerHTML = this.baseMeta;
       $('dInfo').innerHTML = this.baseInfo;
-      $('dDesc').textContent = this.baseDesc;
+      descPages.show(this.baseDesc);
       if (this.meta) setBg(this.meta.background || bgOf({ id: this.id, poster: this.meta.poster }));
     }
   },
@@ -8083,7 +8173,6 @@ var detail = {
     streamsUI.show(this.type, this.id, vid, this.meta && this.meta.name);
   },
   key: function (k) {
-    descRoll.arm();
     if (this.zone === 'btns') {
       if (k === 39) this.btnIdx = Math.min(this.btnEls.length - 1, this.btnIdx + 1);
       else if (k === 37) {

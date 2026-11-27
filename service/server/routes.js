@@ -322,9 +322,13 @@ var ROUTES = {
     sendText(res, 'ok');
   },
   '/sub': function (req, res, q) {
-    subtitleCues(String(q.u || ''), function (cues) {
-      sendJson(res, { cues: cues });
-    });
+    subtitleCues(
+      String(q.u || ''),
+      function (cues) {
+        sendJson(res, { cues: cues });
+      },
+      String(q.lang || '')
+    );
   },
   '/proxy': function (req, res, q) {
     handleProxy(q, req, res);

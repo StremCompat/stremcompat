@@ -16,8 +16,9 @@ var subLang = '',
   subLangFrom = 'subsroot',
   subAddon = '',
   embReopenArmed = false;
-function subKey(lang) {
-  return languageCode(lang) || '?';
+/* Brazilian and European Portuguese (and Latin American and European Spanish) are rows of their own */
+function subKey(e) {
+  return subVariantKey(e.lang, (e.emb || e.ext).name) || '?';
 }
 function subEntries() {
   var list = [],
@@ -31,24 +32,29 @@ function subEntries() {
 function entryLanguageName(e) {
   return String((e.emb || e.ext).name || e.lang || '').split(' — ')[0];
 }
-/* the subtitle language asked for first, then the second one, then the rest as they came */
-function subLanguageRank(lang) {
-  if (sameLanguage(lang, WANTSUB)) return 0;
-  if (sameLanguage(lang, WANTSUB2)) return 1;
-  return 2;
+/* the subtitle language asked for first (its wanted variant, then the other), then the second one,
+   then the rest as they came */
+var SUB_RANKS = 5;
+function subLanguageRank(e) {
+  var key = subKey(e);
+  if (key === wantedVariant(WANTSUB)) return 0;
+  if (sameLanguage(e.lang, WANTSUB)) return 1;
+  if (key === wantedVariant(WANTSUB2)) return 2;
+  if (sameLanguage(e.lang, WANTSUB2)) return 3;
+  return 4;
 }
 function subLanguages() {
   var entries = subEntries(),
     byKey = {},
     found = [];
   for (var i = 0; i < entries.length; i++) {
-    var key = subKey(entries[i].lang);
+    var key = subKey(entries[i]);
     if (!byKey[key]) {
       byKey[key] = {
         key: key,
         name: entryLanguageName(entries[i]),
         wanted: wantedSubtitleLanguage(entries[i].lang),
-        rank: subLanguageRank(entries[i].lang),
+        rank: subLanguageRank(entries[i]),
         subs: []
       };
       found.push(byKey[key]);
@@ -56,7 +62,7 @@ function subLanguages() {
     byKey[key].subs.push(entries[i]);
   }
   var out = [];
-  for (var rank = 0; rank <= 2; rank++)
+  for (var rank = 0; rank < SUB_RANKS; rank++)
     for (var j = 0; j < found.length; j++) if (found[j].rank === rank) out.push(found[j]);
   out.anyWanted = false;
   for (var w = 0; w < out.length; w++) if (out[w].wanted) out.anyWanted = true;
@@ -98,7 +104,7 @@ function subRowName(e, at) {
 }
 function currentSubKey() {
   var entries = subEntries();
-  for (var i = 0; i < entries.length; i++) if (subChoice(entries[i]).on) return subKey(entries[i].lang);
+  for (var i = 0; i < entries.length; i++) if (subChoice(entries[i]).on) return subKey(entries[i]);
   return '';
 }
 /* the languages come from two lists read apart: the menu opens again once both are in */
@@ -118,6 +124,9 @@ function canDelaySub() {
   if (curSub.indexOf('ext:') === 0) return true;
   return curSub.indexOf('emb:') === 0 && !v.selectTextTrack;
 }
+/* the names of the Style menu's colours (SUB_COLORS) and when Sync by ear heard its line (-1: not yet) */
+var SUB_COLOR_NAMES = [P.white, P.yellow, P.cyan, P.green, P.lightGray],
+  heardAt = -1;
 /* the lists of the buttons on the left open on the left, next to them */
 var menuAtLeft = false;
 function choiceRow(label, on, tail) {
@@ -310,10 +319,15 @@ function openMenu(view) {
       '<div class=mi>' +
       P.colour +
       ': ' +
-      (subColor.toLowerCase() === '#ffe600' ? P.yellow : P.white) +
+      SUB_COLOR_NAMES[SUB_COLORS.indexOf(subColor.toLowerCase())] +
       '</div>';
     menuItems.push({ k: 'color' });
-    html += '<div class=mi>' + P.background + ': ' + (subBgOp > 0 ? P.on : P.off) + '</div>';
+    html +=
+      '<div class=mi>' +
+      P.background +
+      ': ' +
+      (subBgOp > 0 ? Math.round(subBgOp * 100) + '%' : P.off) +
+      '</div>';
     menuItems.push({ k: 'bg' });
     html += '<div class=mi>' + P.higher + '</div>';
     menuItems.push({ k: 'pos+' });
@@ -321,6 +335,10 @@ function openMenu(view) {
     menuItems.push({ k: 'pos-' });
     html += '<div class=mi>' + P.opacity + ': ' + Math.round(subOpacity * 100) + '%</div>';
     menuItems.push({ k: 'opacity' });
+    html += '<div class=mi>' + P.outlineWidth + ': ' + P[subOutlineWidth] + '</div>';
+    menuItems.push({ k: 'outline' });
+    html += '<div class=mi>' + P.shadow + ': ' + (subShadow ? P.on : P.off) + '</div>';
+    menuItems.push({ k: 'shadow' });
   } else if (view === 'delay') {
     html += '<div class=mh>' + P.delay + ': ' + (subDelay > 0 ? '+' : '') + subDelay.toFixed(1) + 's</div>';
     html += '<div class=mi>' + P.later + '</div>';
@@ -329,6 +347,8 @@ function openMenu(view) {
     menuItems.push({ k: 'd-' });
     html += '<div class=mi>' + P.reset + '</div>';
     menuItems.push({ k: 'd0' });
+    html += '<div class=mi>' + (heardAt < 0 ? P.syncByEar : P.syncNowSee) + '</div>';
+    menuItems.push({ k: 'ear' });
   }
   menu.innerHTML = html;
   menu.className = menuAtLeft ? 'show atleft' : 'show';
@@ -398,16 +418,17 @@ function chooseMenu() {
     return;
   }
   if (it.k === 'color') {
-    subColor = subColor.toLowerCase() === '#ffe600' ? '#ffffff' : '#ffe600';
+    subColor = nextChoice(SUB_COLORS, subColor);
     keepSetting('subsColor', subColor);
     restyleSub();
     reopen();
     return;
   }
   if (it.k === 'bg') {
-    subBgOp = subBgOp > 0 ? 0 : 0.6;
-    /* written as Settings writes its Transparent and None */
-    keepSetting('subsBgStyle', subBgOp > 0 ? '.6' : '0');
+    var bg = nextChoice(SUB_BACKGROUNDS, String(subBgOp).replace(/^0\./, '.'));
+    subBgOp = parseFloat(bg);
+    /* written as Settings writes its choices */
+    keepSetting('subsBgStyle', bg);
     restyleSub();
     reopen();
     return;
@@ -420,9 +441,30 @@ function chooseMenu() {
     return;
   }
   if (it.k === 'opacity') {
-    subOpacity = subOpacity <= 0.45 ? 1 : Math.round((subOpacity - 0.2) * 10) / 10;
+    subOpacity = subOpacity <= 0.65 ? 1 : Math.round((subOpacity - 0.2) * 10) / 10;
     restyleSub();
     keepSetting('subsOpacity', subOpacity);
+    reopen();
+    return;
+  }
+  if (it.k === 'outline' || it.k === 'shadow') {
+    if (it.k === 'outline')
+      keepSetting('subsOutlineWidth', (subOutlineWidth = nextChoice(SUB_OUTLINE_ORDER, subOutlineWidth)));
+    else keepSetting('subsShadow', (subShadow = !subShadow));
+    restyleSub();
+    reopen();
+    return;
+  }
+  /* Sync by ear: OK when a line is heard, OK again when its subtitle shows; the subtitles move by
+     the time between the two presses */
+  if (it.k === 'ear') {
+    if (heardAt < 0) heardAt = v.currentTime;
+    else {
+      subDelay = Math.round((subDelay - (v.currentTime - heardAt)) * 10) / 10;
+      heardAt = -1;
+      saveTitlePref('delay', subDelay);
+      restyleSub();
+    }
     reopen();
     return;
   }

@@ -180,25 +180,90 @@ function parseCues(text) {
   return /^\s*\[Script Info\]|^Dialogue:/m.test(text) ? parseAss(text) : parseSrt(text);
 }
 
-/* Bytes as text: gzip is unpacked, and what is not valid UTF-8 is read as Latin-1, as older
-   Portuguese and Spanish subtitles are (Windows-1252). */
-function subtitleText(buf) {
+/* The upper half of the Windows code pages older subtitles are written in. Windows-1252 (Portuguese,
+   Spanish, French...) is Latin-1 but for 0x80-0x9F, where its quotes, dashes and ellipsis are: read
+   as Latin-1 they were control characters. Windows-1254 (Turkish) is 1252 with six letters changed;
+   Windows-1251 is Cyrillic. Old Node has no decoder for them, so they are written out here. */
+var CP1252_80 =
+  '\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f' +
+  '\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178';
+var CP1254_LETTERS = {
+  0xd0: '\u011e',
+  0xdd: '\u0130',
+  0xde: '\u015e',
+  0xf0: '\u011f',
+  0xfd: '\u0131',
+  0xfe: '\u015f'
+};
+var CP1251_80 =
+  '\u0402\u0403\u201a\u0453\u201e\u2026\u2020\u2021\u20ac\u2030\u0409\u2039\u040a\u040c\u040b\u040f' +
+  '\u0452\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u0098\u2122\u0459\u203a\u045a\u045c\u045b\u045f' +
+  '\u00a0\u040e\u045e\u0408\u00a4\u0490\u00a6\u00a7\u0401\u00a9\u0404\u00ab\u00ac\u00ad\u00ae\u0407' +
+  '\u00b0\u00b1\u0406\u0456\u0491\u00b5\u00b6\u00b7\u0451\u2116\u0454\u00bb\u0458\u0405\u0455\u0457';
+/* the code page a subtitle in this language was most likely written in, when it is not UTF-8 */
+var CODE_PAGES = {
+  ru: 1251,
+  rus: 1251,
+  uk: 1251,
+  ukr: 1251,
+  bg: 1251,
+  bul: 1251,
+  mk: 1251,
+  mkd: 1251,
+  mac: 1251,
+  be: 1251,
+  bel: 1251,
+  tr: 1254,
+  tur: 1254
+};
+function codePageText(buf, page) {
+  var out = [];
+  for (var i = 0; i < buf.length; i++) {
+    var b = buf[i];
+    if (b < 0x80) out.push(String.fromCharCode(b));
+    else if (page === 1251)
+      out.push(b >= 0xc0 ? String.fromCharCode(0x410 + b - 0xc0) : CP1251_80.charAt(b - 0x80));
+    else if (page === 1254 && CP1254_LETTERS[b]) out.push(CP1254_LETTERS[b]);
+    else out.push(b < 0xa0 ? CP1252_80.charAt(b - 0x80) : String.fromCharCode(b));
+  }
+  return out.join('');
+}
+/* UTF-16 as its byte order mark says, without the mark */
+function utf16Text(buf, bigEndian) {
+  var out = [];
+  for (var i = 2; i + 1 < buf.length; i += 2)
+    out.push(String.fromCharCode(bigEndian ? (buf[i] << 8) | buf[i + 1] : buf[i] | (buf[i + 1] << 8)));
+  return out.join('');
+}
+/* Bytes as text: gzip is unpacked; UTF-16 is read by its byte order mark; what is not valid UTF-8
+   is read in the code page of its language (lang, as the addon gave it). */
+function subtitleText(buf, lang) {
   if (buf.length > 2 && buf[0] === 0x1f && buf[1] === 0x8b) {
     try {
       buf = zlib.gunzipSync(buf);
     } catch (e) {}
   }
+  if (buf.length > 1 && buf[0] === 0xff && buf[1] === 0xfe) return utf16Text(buf, false);
+  if (buf.length > 1 && buf[0] === 0xfe && buf[1] === 0xff) return utf16Text(buf, true);
   var text = buf.toString('utf8');
-  return text.indexOf('�') < 0 ? text : buf.toString('binary');
+  if (text.indexOf('\ufffd') < 0) return text.charAt(0) === '\ufeff' ? text.slice(1) : text;
+  return codePageText(
+    buf,
+    CODE_PAGES[
+      String(lang || '')
+        .toLowerCase()
+        .split(/[-_]/)[0]
+    ] || 1252
+  );
 }
 
 /* A streaming server on another computer converts any format, so it is asked first; the file
    itself is read when there is none, or when it did not answer. */
-function subtitleCues(u, cb) {
+function subtitleCues(u, cb, lang) {
   if (!/^https?:\/\//i.test(u)) return cb([]);
   function readFile() {
     fetchUrl(u, function (buf) {
-      cb(buf ? parseCues(subtitleText(buf)) : []);
+      cb(buf ? parseCues(subtitleText(buf, lang)) : []);
     });
   }
   if (!remoteAddress()) return readFile();

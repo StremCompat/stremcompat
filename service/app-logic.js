@@ -718,10 +718,24 @@ var UI_TEXT = {
     white: 'White',
     yellow: 'Yellow',
     cyan: 'Cyan',
+    green: 'Green',
+    lightGray: 'Light gray',
     black: 'Black',
     none: 'None',
     solid: 'Solid',
     transparent: 'Transparent',
+    light: 'Light',
+    thin: 'Thin',
+    normal: 'Normal',
+    thick: 'Thick',
+    subtitleOutlineWidth: 'Subtitle outline width',
+    subtitleShadow: 'Subtitle shadow',
+    subtitlePosition: 'Subtitle position',
+    subtitleOpacity: 'Subtitle opacity',
+    subtitleNoSdh: 'Hide sounds and speaker names',
+    low: 'Low',
+    middle: 'Middle',
+    high: 'High',
     extractRecommended: 'Extract (recommended)',
     tvNative: 'TV native',
     french: 'French',
@@ -856,6 +870,16 @@ var UI_TEXT = {
       on: 'On',
       white: 'White',
       yellow: 'Yellow',
+      cyan: 'Cyan',
+      green: 'Green',
+      lightGray: 'Light gray',
+      outlineWidth: 'Outline',
+      thin: 'Thin',
+      normal: 'Normal',
+      thick: 'Thick',
+      shadow: 'Shadow',
+      syncByEar: 'Sync by ear: press OK when you hear a line',
+      syncNowSee: 'Now press OK when its subtitle appears',
       couldNotResume: 'Could not resume playback',
       controlUnavailable: 'Playback control unavailable',
       inactive: 'Playback paused while the TV was inactive',
@@ -1295,10 +1319,24 @@ var UI_TEXT = {
     white: 'Branco',
     yellow: 'Amarelo',
     cyan: 'Ciano',
+    green: 'Verde',
+    lightGray: 'Cinza-claro',
     black: 'Preto',
     none: 'Nenhum',
     solid: 'Sólido',
     transparent: 'Transparente',
+    light: 'Leve',
+    thin: 'Fino',
+    normal: 'Normal',
+    thick: 'Grosso',
+    subtitleOutlineWidth: 'Espessura do contorno',
+    subtitleShadow: 'Sombra da legenda',
+    subtitlePosition: 'Posição da legenda',
+    subtitleOpacity: 'Opacidade da legenda',
+    subtitleNoSdh: 'Esconder sons e nomes de quem fala',
+    low: 'Baixa',
+    middle: 'No meio',
+    high: 'Alta',
     extractRecommended: 'Extrair (recomendado)',
     tvNative: 'Nativo da TV',
     french: 'Francês',
@@ -1434,6 +1472,16 @@ var UI_TEXT = {
       on: 'Ativado',
       white: 'Branco',
       yellow: 'Amarelo',
+      cyan: 'Ciano',
+      green: 'Verde',
+      lightGray: 'Cinza-claro',
+      outlineWidth: 'Contorno',
+      thin: 'Fino',
+      normal: 'Normal',
+      thick: 'Grosso',
+      shadow: 'Sombra',
+      syncByEar: 'Sincronizar ouvindo: aperte OK quando ouvir uma fala',
+      syncNowSee: 'Agora aperte OK quando a legenda dela aparecer',
       couldNotResume: 'Não foi possível continuar',
       controlUnavailable: 'Controle de reprodução indisponível',
       inactive: 'Reprodução pausada enquanto a TV estava inativa',
@@ -4936,7 +4984,9 @@ function settingsCategories() {
       opts: [
         ['#ffffff', tx('white')],
         ['#ffe600', tx('yellow')],
-        ['#00e5ff', tx('cyan')]
+        ['#00e5ff', tx('cyan')],
+        ['#7cf29c', tx('green')],
+        ['#d9d9d9', tx('lightGray')]
       ],
       d: '#ffffff'
     },
@@ -4950,14 +5000,64 @@ function settingsCategories() {
       d: '#000000'
     },
     {
+      k: 'subsOutlineWidth',
+      lb: tx('subtitleOutlineWidth'),
+      opts: [
+        ['thin', tx('thin')],
+        ['normal', tx('normal')],
+        ['thick', tx('thick')]
+      ],
+      d: 'normal'
+    },
+    {
+      k: 'subsShadow',
+      lb: tx('subtitleShadow'),
+      opts: [
+        ['false', tx('disabled')],
+        ['true', tx('enabled')]
+      ],
+      d: 'false'
+    },
+    {
       k: 'subsBgStyle',
       lb: tx('subtitleBackground'),
       opts: [
         ['0', tx('none')],
-        ['1', tx('solid')],
-        ['.6', tx('transparent')]
+        ['.3', tx('light')],
+        ['.6', tx('transparent')],
+        ['1', tx('solid')]
       ],
       d: '0'
+    },
+    {
+      k: 'subsBottom',
+      lb: tx('subtitlePosition'),
+      opts: [
+        ['4', tx('low')],
+        ['8', tx('normal')],
+        ['16', tx('middle')],
+        ['24', tx('high')]
+      ],
+      d: '8'
+    },
+    {
+      k: 'subsOpacity',
+      lb: tx('subtitleOpacity'),
+      opts: [
+        ['1', '100%'],
+        ['0.8', '80%'],
+        ['0.6', '60%']
+      ],
+      d: '1'
+    },
+    {
+      k: 'subsNoSdh',
+      lb: tx('subtitleNoSdh'),
+      opts: [
+        ['false', tx('disabled')],
+        ['true', tx('enabled')]
+      ],
+      d: 'false'
     },
     {
       k: 'assStyle',

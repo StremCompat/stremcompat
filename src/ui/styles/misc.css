@@ -7,7 +7,7 @@ body.bigtext .titlelabel,body.bigtext .card .nm{font-size:29px}
 body.bigtext .cwlabel{font-size:29px}
 body.bigtext .cwlabel .sub{font-size:23px}
 body.bigtext #dMeta{font-size:31px}
-body.bigtext #dDesc{font-size:29px;max-height:127px}
+body.bigtext #dDesc{font-size:29px;max-height:253px}
 body.bigtext #dInfo{font-size:27px}
 body.bigtext .ep .t{font-size:28px}
 body.bigtext .st .a{font-size:32px}
@@ -25,7 +25,7 @@ body.bigtext #sHint,body.bigtext .emptyh{font-size:28px}
   body.bigtext .cwlabel{font-size:19px}
   body.bigtext .cwlabel .sub{font-size:16px}
   body.bigtext #dMeta{font-size:20px}
-  body.bigtext #dDesc{font-size:19px;max-height:80px}
+  body.bigtext #dDesc{font-size:19px;max-height:160px}
   body.bigtext #dInfo{font-size:18px}
   body.bigtext .ep .t{font-size:18px}
   body.bigtext .st .a{font-size:24px}

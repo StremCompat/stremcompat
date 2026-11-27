@@ -123,7 +123,7 @@ body.featured.navopen #heroBtn{background:rgba(255,255,255,.16);color:#fff}
 body.featured #heroDots{display:block;position:absolute;left:1500px;bottom:27px;height:10px;white-space:nowrap}
 #heroDots span{display:inline-block;vertical-align:top;width:10px;height:10px;margin-right:8px;border-radius:5px;background:rgba(255,255,255,.35)}
 #heroDots span.on{width:30px;background:#fff}
-#heroDesc.roll{display:block;-webkit-line-clamp:none}
+#heroDesc.paging{display:block;-webkit-line-clamp:none;max-height:none}
 
 /* ---------- rows ---------- */
 #rowsClip{position:absolute;top:396px;left:128px;right:0;bottom:0;overflow:hidden}
@@ -191,9 +191,9 @@ body.plainboard #rowsClip{top:150px}
 #dInfo div{margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #dInfo .facts{font-size:22px;color:rgba(255,255,255,.6)}
 #dInfo .awards{font-size:23px;color:rgba(245,197,24,.86)}
-body #dDesc.rolling,body.series-episode #dDesc.rolling{display:block;-webkit-line-clamp:none;max-height:none}
-#dDesc .dtx{display:block}
-#dDesc{margin-top:12px;font-size:27px;line-height:1.45;color:rgba(255,255,255,.78);max-width:60%;max-height:118px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+body #dDesc.paging,body.series-episode #dDesc.paging{display:block;-webkit-line-clamp:none;max-height:none}
+#dDesc .tpg,#heroDesc .tpg{display:block;transition:transform .6s ease}
+#dDesc{margin-top:12px;font-size:27px;line-height:1.45;color:rgba(255,255,255,.78);max-width:60%;max-height:236px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6}
 #dBtns{margin-top:32px}
 .btn{display:-webkit-inline-flex;display:inline-flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;box-sizing:border-box;height:64px;margin-right:12px;border-radius:32px;font-size:26px;font-weight:700;vertical-align:top;background:rgba(255,255,255,.1);color:rgba(255,255,255,.9);transition:background .12s ease}
 .btn svg{width:30px;height:30px;fill:currentColor;-webkit-flex:none;flex:none}
@@ -569,7 +569,7 @@ body.series-episode #dSeasons{margin-top:24px}
   #dMeta span{margin-right:16px}
   #dMeta .imdb{margin-left:5px;padding:0 4px;font-size:12px;line-height:16px;vertical-align:1px}
   #dInfo{margin-top:8px;font-size:16px}#dInfo div{margin-bottom:3px}#dInfo .awards{font-size:15px}#dInfo .facts{font-size:15px}
-  #dDesc{margin-top:8px;font-size:18px;line-height:1.4;max-height:76px}
+  #dDesc{margin-top:8px;font-size:18px;line-height:1.4;max-height:152px}
   #dBtns{margin-top:16px}.btn{height:44px;margin-right:8px;border-radius:22px;font-size:18px}.btn svg{width:21px;height:21px}.btn .bl{margin-left:7px}.btn.main{padding:0 24px 0 18px}.btn.ico{width:44px}.btn.ico.f{padding:0 19px 0 13px}
   #dSeasons{margin-top:15px}.schip{padding:7px 16px;margin-right:7px;font-size:16px}
   #simWrap,#discWrap,#sWrap,#aWrap{top:30px;left:112px;right:30px}
@@ -742,7 +742,7 @@ body.bigtext .titlelabel,body.bigtext .card .nm{font-size:29px}
 body.bigtext .cwlabel{font-size:29px}
 body.bigtext .cwlabel .sub{font-size:23px}
 body.bigtext #dMeta{font-size:31px}
-body.bigtext #dDesc{font-size:29px;max-height:127px}
+body.bigtext #dDesc{font-size:29px;max-height:253px}
 body.bigtext #dInfo{font-size:27px}
 body.bigtext .ep .t{font-size:28px}
 body.bigtext .st .a{font-size:32px}
@@ -760,7 +760,7 @@ body.bigtext #sHint,body.bigtext .emptyh{font-size:28px}
   body.bigtext .cwlabel{font-size:19px}
   body.bigtext .cwlabel .sub{font-size:16px}
   body.bigtext #dMeta{font-size:20px}
-  body.bigtext #dDesc{font-size:19px;max-height:80px}
+  body.bigtext #dDesc{font-size:19px;max-height:160px}
   body.bigtext #dInfo{font-size:18px}
   body.bigtext .ep .t{font-size:18px}
   body.bigtext .st .a{font-size:24px}

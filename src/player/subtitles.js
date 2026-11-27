@@ -22,8 +22,7 @@ function lsGet(k, d) {
 var SIZEPCT = [72, 80, 100, 120, 140, 160, 180];
 /* the usual size is Nuvio's TV app's: about 5.3% of the screen's height (57 px at 1080, 38 at 720);
    the outline is 3.5% of the size */
-var SUB_SCREEN_RATIO = 0.053,
-  SUB_OUTLINE_RATIO = 0.035;
+var SUB_SCREEN_RATIO = 0.053;
 var subSizeStep = parseInt(lsGet('subtitleSize', '2'), 10);
 if (!(subSizeStep >= 0 && subSizeStep < SIZEPCT.length)) subSizeStep = 2;
 function subSizeOf(step) {
@@ -39,6 +38,23 @@ function stepSubSize(by) {
 subColor = lsGet('subsColor', '#ffffff');
 subOutline = lsGet('subsOutlineColor', '#000000');
 subBgOp = parseFloat(lsGet('subsBgStyle', '0')) || 0;
+/* The choices the player's Style menu goes through, the same ones as Settings > Subtitles
+   (settings-defs.js): colours, background strengths and outline widths (a share of the size). */
+var SUB_COLORS = ['#ffffff', '#ffe600', '#00e5ff', '#7cf29c', '#d9d9d9'],
+  SUB_BACKGROUNDS = ['0', '.3', '.6', '1'],
+  SUB_OUTLINES = { thin: 0.022, normal: 0.035, thick: 0.055 },
+  SUB_OUTLINE_ORDER = ['thin', 'normal', 'thick'];
+var subOutlineWidth = SUB_OUTLINES[lsGet('subsOutlineWidth', 'normal')]
+    ? lsGet('subsOutlineWidth', 'normal')
+    : 'normal',
+  subShadow = lsGet('subsShadow', 'false') === 'true',
+  /* Settings: lines for the hard of hearing without their [sounds], (noises) and SPEAKER: */
+  NO_SDH = lsGet('subsNoSdh', 'false') === 'true';
+/* the next of a list of choices, from the one in use (or the first) */
+function nextChoice(list, now) {
+  var at = list.indexOf(String(now).toLowerCase());
+  return list[(at + 1) % list.length];
+}
 /* how far from the bottom of the screen, in percent, and how solid (the player's Style menu) */
 var subBottom = parseInt(lsGet('subsBottom', '8'), 10) || 8,
   subOpacity = parseFloat(lsGet('subsOpacity', '1')) || 1;
@@ -108,6 +124,26 @@ function sameLanguage(a, b) {
   a = languageCode(a);
   return !!a && a === languageCode(b);
 }
+/* Portuguese of Brazil and of Portugal, and Latin American and European Spanish, are told apart for
+   the subtitle lists and the first choice, from the code or the name the file or the addon gives
+   ("pob", "pt-BR", "Portuguese (Brazil)"); everything else goes by language only. */
+var BRAZILIAN = /^(pob|pb|pt[-_]?br|br)$|brazil|brasil/i,
+  LATIN_AMERICAN = /^(spl|es[-_]?(419|la|mx|ar|co|cl|us))$|latin/i;
+function subVariantKey(lang, name) {
+  var code = languageCode(lang);
+  if (code === 'por') return BRAZILIAN.test(lang || '') || BRAZILIAN.test(name || '') ? 'pob' : 'por';
+  if (code === 'spa')
+    return LATIN_AMERICAN.test(lang || '') || LATIN_AMERICAN.test(name || '') ? 'spl' : 'spa';
+  return code;
+}
+/* the variant wanted for a language of Settings: its own when it names one, otherwise the interface's
+   (Settings' "por" is Portuguese of Brazil with the interface in pt-BR, of Portugal in pt-PT) */
+function wantedVariant(lang) {
+  var l = String(lang || '').toLowerCase();
+  if (!/^(por|spa)$/.test(languageCode(l)) || /^(pob|pt[-_]?(br|pt)|spl|es[-_]?(419|es|la|mx))$/.test(l))
+    return subVariantKey(l);
+  return sameLanguage(UI_LANG, l) ? subVariantKey(UI_LANG) : subVariantKey(l);
+}
 /* Choices remembered per title (the series, not the episode): the audio language, the
    subtitle language or Off, whether it was inside the file, and the subtitle delay. They
    win over the Settings defaults, so an anime watched in Japanese with Portuguese subtitles
@@ -164,12 +200,17 @@ function subRank(s) {
   if (s.kind === 'sdh' || /\bsdh\b|hearing/.test(n)) return 1;
   return 0;
 }
+/* the wanted variant (Brazilian Portuguese for Brazil) first, then the fullest subtitle */
 function bestOfLanguage(list, lang) {
-  var best = null;
+  var best = null,
+    want = wantedVariant(lang);
+  function score(s) {
+    return (subVariantKey(s.lang, s.name) === want ? 0 : 10) + subRank(s);
+  }
   for (var i = 0; list && i < list.length; i++) {
     var s = list[i];
     if (!sameLanguage(s.lang, lang) || (FORCED_ONLY && subRank(s) !== 2)) continue;
-    if (!best || subRank(s) < subRank(best)) best = s;
+    if (!best || score(s) < score(best)) best = s;
   }
   return best;
 }
@@ -302,7 +343,10 @@ function setExtSub(u) {
       v.textTracks[i].mode = 'disabled';
     } catch (e) {}
   }
-  xhr('/sub?u=' + encodeURIComponent(u), function (j) {
+  /* its language tells the server the code page of an old file that is not UTF-8 */
+  var lang = '';
+  for (var k = 0; k < extSubs.length; k++) if (extSubs[k].u === u) lang = extSubs[k].lang || '';
+  xhr('/sub?u=' + encodeURIComponent(u) + '&lang=' + encodeURIComponent(lang), function (j) {
     if (curSub !== 'ext:' + u) return;
     cues = (j && j.cues) || [];
     releaseSubHold();
@@ -527,7 +571,7 @@ function eh(s) {
    which old TV browsers lack, so the outline is the line drawn at sixteen points around itself. */
 var OUTLINE_POINTS = 16;
 function subOutlineShadow(color) {
-  var r = Math.max(1, subSize * SUB_OUTLINE_RATIO),
+  var r = Math.max(1, subSize * SUB_OUTLINES[subOutlineWidth]),
     sh = [];
   for (var i = 0; i < OUTLINE_POINTS; i++) {
     var a = (i / OUTLINE_POINTS) * 2 * Math.PI;
@@ -546,6 +590,8 @@ function subStyle() {
     subOpacity +
     ';text-shadow:' +
     subOutlineShadow(subOutline) +
+    /* a soft shadow under the outline, when asked for */
+    (subShadow ? ',0 3px 6px rgba(0,0,0,.75)' : '') +
     ';' +
     bg
   );
@@ -606,10 +652,20 @@ function restyleSub() {
   subEl._t = null;
   renderSub();
 }
+/* [music], (laughs), speaker names in capitals and the lines left empty by them */
+function withoutSdh(text) {
+  return String(text)
+    .replace(/\[[^\]]*\]|\([^)]*\)/g, '')
+    .replace(/^\s*-?\s*[A-Z\u00c0-\u00dc][A-Z\u00c0-\u00dc0-9 .'-]{1,24}:\s*/gm, '')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/^[\s-]*$\n?/gm, '')
+    .replace(/\s+$/, '');
+}
 function renderSub() {
   if (curSub === 'off') return;
   var txt = '';
   if (cues && cues.length) txt = cueText(v.currentTime - subDelay);
+  if (txt && NO_SDH) txt = withoutSdh(txt);
   if (subEl._t !== txt) {
     subEl._t = txt;
     subEl.textContent = '';

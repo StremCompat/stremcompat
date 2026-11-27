@@ -169,6 +169,12 @@ assert.strictEqual(subtitlePrefs({}).sub, 'por', 'never configured, the subtitle
 assert.strictEqual(subtitlePrefs({}).size, 38, 'the usual subtitle size is not 5.3% of the screen (38 px at 720)');
 assert.strictEqual(subtitlePrefs({ subtitleSize: '4' }).size, 53, 'the size of Settings did not scale the usual one');
 (function () {
+  var c = {};
+  vm.runInNewContext(/function withoutSdh[\s\S]*?\n}\n/.exec(src('player/subtitles.js'))[0], c);
+  assert.strictEqual(c.withoutSdh('[MUSIC]\nJOHN: Hello there (laughs)\n- Bye'), 'Hello there\n- Bye', 'the sounds or the speaker were not taken out of a line');
+  assert.strictEqual(c.withoutSdh('Ele disse: oi'), 'Ele disse: oi', 'an ordinary line lost its words');
+})();
+(function () {
   var kept = {}, storage = memoryStorage({ subtitleSize: '2' });
   var ctx = {
     ID: 'tt9', TYPE: 'series', VID: '', URL: '', localStorage: storage, HAS_MEDIA_TOOLS: true,
@@ -352,7 +358,7 @@ function languagePlayer(stored, tracks, audio) {
     ID: 'tt9', TYPE: '', VID: '', URL: '', localStorage: memoryStorage(stored), HAS_MEDIA_TOOLS: true,
     v: { addEventListener: function (name, fn) { listeners[name] = fn; }, textTracks: [], currentTime: 0, audioTracks: audio || [] },
     document: { getElementById: element, createElement: element },
-    xhr: function (url, cb) { cb({ tracks: tracks || [] }); }, showToast: function () {}, subEl: element('sub'), P: { subtitles: '' }, window: {},
+    xhr: function (url, cb) { cb({ tracks: tracks || [] }); }, showToast: function () {}, subEl: element('sub'), P: { subtitles: '' }, window: {}, UI_LANG: 'pt-BR',
     defaultMediaLanguage: function () { return 'por'; }
   };
   vm.runInNewContext(src('player/subtitles.js') + ';' +
@@ -368,6 +374,15 @@ assert.strictEqual(primary.chosen.ext, 'pt', 'the primary subtitle language lost
 var backup = languagePlayer({ subsLang: 'jpn', subsLang2: 'eng' });
 backup.withSubs(subs);
 assert.strictEqual(backup.chosen.ext, 'en', 'the backup subtitle language was not used');
+/* Portuguese of Brazil before Portugal's for a Brazilian interface, whatever the order the addons gave */
+var bothPt = [{ lang: 'por', name: 'Portuguese', u: 'eu' }, { lang: 'pob', name: 'Portuguese (BR)', u: 'brz' }];
+var brazil = languagePlayer({ subsLang: 'por' });
+brazil.withSubs(bothPt);
+assert.strictEqual(brazil.chosen.ext, 'brz', 'a Brazilian interface got the subtitle of Portugal');
+var portugal = languagePlayer({ subsLang: 'por', uiLanguage: 'pt-PT' });
+portugal.UI_LANG = 'pt-PT';
+portugal.withSubs(bothPt);
+assert.strictEqual(portugal.chosen.ext, 'eu', 'an interface of Portugal got the Brazilian subtitle');
 var twoPt = [{ lang: 'pob', name: 'PT-BR', u: 'sense1', src: 'SubSense' }, { lang: 'pob', name: 'Portuguese (BR)', u: 'comm1', src: 'Community' }];
 var sameOne = languagePlayer({ tvtitle_tt9: JSON.stringify({ sub: 'pob', subUrl: 'comm1', subSrc: 'Community' }) });
 sameOne.withSubs(twoPt);
@@ -694,9 +709,13 @@ assert.strictEqual(pushed, true, 'leaving the player would wait for a push that 
       history: { pushState: function () {} },
       menu: menu, P: P, curSub: curSub, extSubs: extSubs || [], embTracks: more.emb || [], embTracksLoading: false, extSubsLoading: false,
       languageCode: function (l) { return l; }, embErr: '', embTimeout: false,
+      subVariantKey: function (l) { return l; }, wantedVariant: function (l) { return l; },
       setExtSub: function (u) { calls.push('ext ' + u); }, setEmbSub: function (n) { calls.push('emb ' + n); },
       saveTitlePrefs: function () {}, holdForSubtitle: function () {}, restyleSub: function () { calls.push('restyle'); },
       stepSubSize: function (by) { calls.push('size ' + by); },
+      SUB_COLORS: ['#ffffff', '#ffe600', '#00e5ff', '#7cf29c', '#d9d9d9'], SUB_BACKGROUNDS: ['0', '.3', '.6', '1'],
+      SUB_OUTLINE_ORDER: ['thin', 'normal', 'thick'], subOutlineWidth: 'normal', subShadow: false,
+      nextChoice: function (list, now) { return list[(list.indexOf(String(now).toLowerCase()) + 1) % list.length]; },
       v: Object.assign({ audioTracks: tracks || [], addEventListener: function () {}, style: {}, currentTime: 0, playbackRate: 1 }, more.video),
       subColor: '#ffffff', subBgOp: 0, subSize: 57, subBottom: 8, subOpacity: 1, subDelay: 0, subEl: { style: {} },
       eh: function (s) { return s; }, audioName: function () { return ''; }, subtitleName: function () { return ''; },
@@ -867,7 +886,7 @@ assert.strictEqual(pushed, true, 'leaving the player would wait for a push that 
   styled.press(2);
   assert.strictEqual(styled.stored.subsColor, '#ffe600', 'the colour chosen in the player was not kept for the next video');
   styled.press(3);
-  assert.strictEqual(styled.stored.subsBgStyle, '.6', 'the background chosen in the player was not kept as Settings keeps it');
+  assert.strictEqual(styled.stored.subsBgStyle, '.3', 'the background chosen in the player was not kept as Settings keeps it');
   styled.openMenu('delay');
   now = 10000;
   styled.press(0);
@@ -877,6 +896,12 @@ assert.strictEqual(pushed, true, 'leaving the player would wait for a push that 
   now += 2000;
   styled.press(1);
   assert.strictEqual(styled.get().delay, 1.4, 'a single press after a hold kept the large step');
+  /* sync by ear: OK when the line is heard at 10 s, OK when its subtitle shows at 12.5 s */
+  styled.v.currentTime = 10;
+  styled.press(3);
+  styled.v.currentTime = 12.5;
+  styled.press(3);
+  assert.strictEqual(styled.get().delay, -1.1, 'sync by ear did not move the subtitles by the time between the presses');
 })();
 
 // ---- a paused picture goes dark after five minutes, and any key brings it back (paused.js) ----

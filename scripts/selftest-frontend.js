@@ -231,19 +231,44 @@ var firstRun = run(emptyStorage(), 'scrLogin', null, 'en-US');
 (function () {
   var els = {};
   function el(id) {
-    return els[id] || (els[id] = { id: id, style: {}, textContent: '', innerHTML: '', src: '' });
+    return els[id] || (els[id] = { id: id, style: {}, textContent: '', innerHTML: '', src: '', className: '', scrollHeight: 0, clientHeight: 0 });
   }
   var ctx = {
     window: {}, $: el, BLANK_IMG: '', SCR: 'detail', Image: function () {},
     getMeta: function () {}, heroMetaHtml: function (m) { return 'meta:' + m.releaseInfo; }, esc: function (t) { return t; },
     setBg: function (u) { ctx.bg = u; }, bgOf: function () { return ''; }
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'views', 'detail.js'), 'utf8'), ctx);
+  vm.runInNewContext(['ui/text-pages.js', 'views/detail.js'].map(function (f) { return fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', f), 'utf8'); }).join('\n'), ctx);
   ctx.detail.enter({ type: 'series', id: 'tt9', preview: { name: 'Quiet Signal', releaseInfo: '2014', description: 'Plot.', background: 'https://x/bg.jpg' } });
   assert.strictEqual(els.dTitle.textContent, 'Quiet Signal', 'the title page stayed empty until its metadata came');
   assert.strictEqual(els.dDesc.textContent, 'Plot.', 'the synopsis the card knew was not shown');
   assert.strictEqual(els.dMeta.innerHTML, 'meta:2014', 'the line of facts the card knew was not shown');
   assert.strictEqual(ctx.bg, 'https://x/bg.jpg', 'the picture the card knew was not put behind');
+})();
+/* a long synopsis turns a page of whole lines at a time and stays on its last page (text-pages.js) */
+(function () {
+  var timers = [], span = { style: {}, offsetHeight: 300 };
+  var el = { id: 'd', style: {}, className: '', textContent: '', scrollHeight: 300, clientHeight: 90, offsetHeight: 90 };
+  Object.defineProperty(el, 'innerHTML', { set: function () { el.firstChild = span; }, get: function () { return ''; } });
+  var ctx = {
+    $: function () { return el; }, esc: function (t) { return t; },
+    setTimeout: function (f, ms) { timers.push({ f: f, ms: ms }); return timers.length; }, clearTimeout: function () {},
+    window: { getComputedStyle: function () { return { lineHeight: '30px' }; } }, Math: Math
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'ui', 'text-pages.js'), 'utf8') + ';this.pages=new TextPages("d");', ctx);
+  var words = new Array(61).join('word ');
+  ctx.pages.show(words);
+  assert.strictEqual(timers.length, 1, 'a synopsis longer than its box did not wait to turn its page');
+  assert.ok(timers[0].ms >= 4000, 'the first page was not left long enough to read');
+  timers.shift().f();
+  assert.strictEqual(el.style.height, '90px', 'the box was not a whole number of lines');
+  assert.strictEqual(span.style.transform, 'translateY(-90px)', 'the second page did not start on a whole line');
+  timers.shift().f();
+  timers.shift().f();
+  assert.strictEqual(span.style.transform, 'translateY(-210px)', 'the last page did not end on the last line');
+  assert.strictEqual(timers.length, 0, 'the synopsis went back to the start instead of staying on its last page');
+  ctx.pages.show(words);
+  assert.strictEqual(timers.length, 0, 'the same synopsis started over');
 })();
 /* the remote meter in Diagnostics: the typical and slowest answer, and late frames */
 (function () {

@@ -696,10 +696,24 @@ var UI_TEXT = {
     white: 'White',
     yellow: 'Yellow',
     cyan: 'Cyan',
+    green: 'Green',
+    lightGray: 'Light gray',
     black: 'Black',
     none: 'None',
     solid: 'Solid',
     transparent: 'Transparent',
+    light: 'Light',
+    thin: 'Thin',
+    normal: 'Normal',
+    thick: 'Thick',
+    subtitleOutlineWidth: 'Subtitle outline width',
+    subtitleShadow: 'Subtitle shadow',
+    subtitlePosition: 'Subtitle position',
+    subtitleOpacity: 'Subtitle opacity',
+    subtitleNoSdh: 'Hide sounds and speaker names',
+    low: 'Low',
+    middle: 'Middle',
+    high: 'High',
     extractRecommended: 'Extract (recommended)',
     tvNative: 'TV native',
     french: 'French',
@@ -834,6 +848,16 @@ var UI_TEXT = {
       on: 'On',
       white: 'White',
       yellow: 'Yellow',
+      cyan: 'Cyan',
+      green: 'Green',
+      lightGray: 'Light gray',
+      outlineWidth: 'Outline',
+      thin: 'Thin',
+      normal: 'Normal',
+      thick: 'Thick',
+      shadow: 'Shadow',
+      syncByEar: 'Sync by ear: press OK when you hear a line',
+      syncNowSee: 'Now press OK when its subtitle appears',
       couldNotResume: 'Could not resume playback',
       controlUnavailable: 'Playback control unavailable',
       inactive: 'Playback paused while the TV was inactive',
@@ -1273,10 +1297,24 @@ var UI_TEXT = {
     white: 'Branco',
     yellow: 'Amarelo',
     cyan: 'Ciano',
+    green: 'Verde',
+    lightGray: 'Cinza-claro',
     black: 'Preto',
     none: 'Nenhum',
     solid: 'Sólido',
     transparent: 'Transparente',
+    light: 'Leve',
+    thin: 'Fino',
+    normal: 'Normal',
+    thick: 'Grosso',
+    subtitleOutlineWidth: 'Espessura do contorno',
+    subtitleShadow: 'Sombra da legenda',
+    subtitlePosition: 'Posição da legenda',
+    subtitleOpacity: 'Opacidade da legenda',
+    subtitleNoSdh: 'Esconder sons e nomes de quem fala',
+    low: 'Baixa',
+    middle: 'No meio',
+    high: 'Alta',
     extractRecommended: 'Extrair (recomendado)',
     tvNative: 'Nativo da TV',
     french: 'Francês',
@@ -1412,6 +1450,16 @@ var UI_TEXT = {
       on: 'Ativado',
       white: 'Branco',
       yellow: 'Amarelo',
+      cyan: 'Ciano',
+      green: 'Verde',
+      lightGray: 'Cinza-claro',
+      outlineWidth: 'Contorno',
+      thin: 'Fino',
+      normal: 'Normal',
+      thick: 'Grosso',
+      shadow: 'Sombra',
+      syncByEar: 'Sincronizar ouvindo: aperte OK quando ouvir uma fala',
+      syncNowSee: 'Agora aperte OK quando a legenda dela aparecer',
       couldNotResume: 'Não foi possível continuar',
       controlUnavailable: 'Controle de reprodução indisponível',
       inactive: 'Reprodução pausada enquanto a TV estava inativa',
@@ -2501,8 +2549,7 @@ function lsGet(k, d) {
 var SIZEPCT = [72, 80, 100, 120, 140, 160, 180];
 /* the usual size is Nuvio's TV app's: about 5.3% of the screen's height (57 px at 1080, 38 at 720);
    the outline is 3.5% of the size */
-var SUB_SCREEN_RATIO = 0.053,
-  SUB_OUTLINE_RATIO = 0.035;
+var SUB_SCREEN_RATIO = 0.053;
 var subSizeStep = parseInt(lsGet('subtitleSize', '2'), 10);
 if (!(subSizeStep >= 0 && subSizeStep < SIZEPCT.length)) subSizeStep = 2;
 function subSizeOf(step) {
@@ -2518,6 +2565,23 @@ function stepSubSize(by) {
 subColor = lsGet('subsColor', '#ffffff');
 subOutline = lsGet('subsOutlineColor', '#000000');
 subBgOp = parseFloat(lsGet('subsBgStyle', '0')) || 0;
+/* The choices the player's Style menu goes through, the same ones as Settings > Subtitles
+   (settings-defs.js): colours, background strengths and outline widths (a share of the size). */
+var SUB_COLORS = ['#ffffff', '#ffe600', '#00e5ff', '#7cf29c', '#d9d9d9'],
+  SUB_BACKGROUNDS = ['0', '.3', '.6', '1'],
+  SUB_OUTLINES = { thin: 0.022, normal: 0.035, thick: 0.055 },
+  SUB_OUTLINE_ORDER = ['thin', 'normal', 'thick'];
+var subOutlineWidth = SUB_OUTLINES[lsGet('subsOutlineWidth', 'normal')]
+    ? lsGet('subsOutlineWidth', 'normal')
+    : 'normal',
+  subShadow = lsGet('subsShadow', 'false') === 'true',
+  /* Settings: lines for the hard of hearing without their [sounds], (noises) and SPEAKER: */
+  NO_SDH = lsGet('subsNoSdh', 'false') === 'true';
+/* the next of a list of choices, from the one in use (or the first) */
+function nextChoice(list, now) {
+  var at = list.indexOf(String(now).toLowerCase());
+  return list[(at + 1) % list.length];
+}
 /* how far from the bottom of the screen, in percent, and how solid (the player's Style menu) */
 var subBottom = parseInt(lsGet('subsBottom', '8'), 10) || 8,
   subOpacity = parseFloat(lsGet('subsOpacity', '1')) || 1;
@@ -2587,6 +2651,26 @@ function sameLanguage(a, b) {
   a = languageCode(a);
   return !!a && a === languageCode(b);
 }
+/* Portuguese of Brazil and of Portugal, and Latin American and European Spanish, are told apart for
+   the subtitle lists and the first choice, from the code or the name the file or the addon gives
+   ("pob", "pt-BR", "Portuguese (Brazil)"); everything else goes by language only. */
+var BRAZILIAN = /^(pob|pb|pt[-_]?br|br)$|brazil|brasil/i,
+  LATIN_AMERICAN = /^(spl|es[-_]?(419|la|mx|ar|co|cl|us))$|latin/i;
+function subVariantKey(lang, name) {
+  var code = languageCode(lang);
+  if (code === 'por') return BRAZILIAN.test(lang || '') || BRAZILIAN.test(name || '') ? 'pob' : 'por';
+  if (code === 'spa')
+    return LATIN_AMERICAN.test(lang || '') || LATIN_AMERICAN.test(name || '') ? 'spl' : 'spa';
+  return code;
+}
+/* the variant wanted for a language of Settings: its own when it names one, otherwise the interface's
+   (Settings' "por" is Portuguese of Brazil with the interface in pt-BR, of Portugal in pt-PT) */
+function wantedVariant(lang) {
+  var l = String(lang || '').toLowerCase();
+  if (!/^(por|spa)$/.test(languageCode(l)) || /^(pob|pt[-_]?(br|pt)|spl|es[-_]?(419|es|la|mx))$/.test(l))
+    return subVariantKey(l);
+  return sameLanguage(UI_LANG, l) ? subVariantKey(UI_LANG) : subVariantKey(l);
+}
 /* Choices remembered per title (the series, not the episode): the audio language, the
    subtitle language or Off, whether it was inside the file, and the subtitle delay. They
    win over the Settings defaults, so an anime watched in Japanese with Portuguese subtitles
@@ -2643,12 +2727,17 @@ function subRank(s) {
   if (s.kind === 'sdh' || /\bsdh\b|hearing/.test(n)) return 1;
   return 0;
 }
+/* the wanted variant (Brazilian Portuguese for Brazil) first, then the fullest subtitle */
 function bestOfLanguage(list, lang) {
-  var best = null;
+  var best = null,
+    want = wantedVariant(lang);
+  function score(s) {
+    return (subVariantKey(s.lang, s.name) === want ? 0 : 10) + subRank(s);
+  }
   for (var i = 0; list && i < list.length; i++) {
     var s = list[i];
     if (!sameLanguage(s.lang, lang) || (FORCED_ONLY && subRank(s) !== 2)) continue;
-    if (!best || subRank(s) < subRank(best)) best = s;
+    if (!best || score(s) < score(best)) best = s;
   }
   return best;
 }
@@ -2781,7 +2870,10 @@ function setExtSub(u) {
       v.textTracks[i].mode = 'disabled';
     } catch (e) {}
   }
-  xhr('/sub?u=' + encodeURIComponent(u), function (j) {
+  /* its language tells the server the code page of an old file that is not UTF-8 */
+  var lang = '';
+  for (var k = 0; k < extSubs.length; k++) if (extSubs[k].u === u) lang = extSubs[k].lang || '';
+  xhr('/sub?u=' + encodeURIComponent(u) + '&lang=' + encodeURIComponent(lang), function (j) {
     if (curSub !== 'ext:' + u) return;
     cues = (j && j.cues) || [];
     releaseSubHold();
@@ -3006,7 +3098,7 @@ function eh(s) {
    which old TV browsers lack, so the outline is the line drawn at sixteen points around itself. */
 var OUTLINE_POINTS = 16;
 function subOutlineShadow(color) {
-  var r = Math.max(1, subSize * SUB_OUTLINE_RATIO),
+  var r = Math.max(1, subSize * SUB_OUTLINES[subOutlineWidth]),
     sh = [];
   for (var i = 0; i < OUTLINE_POINTS; i++) {
     var a = (i / OUTLINE_POINTS) * 2 * Math.PI;
@@ -3025,6 +3117,8 @@ function subStyle() {
     subOpacity +
     ';text-shadow:' +
     subOutlineShadow(subOutline) +
+    /* a soft shadow under the outline, when asked for */
+    (subShadow ? ',0 3px 6px rgba(0,0,0,.75)' : '') +
     ';' +
     bg
   );
@@ -3085,10 +3179,20 @@ function restyleSub() {
   subEl._t = null;
   renderSub();
 }
+/* [music], (laughs), speaker names in capitals and the lines left empty by them */
+function withoutSdh(text) {
+  return String(text)
+    .replace(/\[[^\]]*\]|\([^)]*\)/g, '')
+    .replace(/^\s*-?\s*[A-Z\u00c0-\u00dc][A-Z\u00c0-\u00dc0-9 .'-]{1,24}:\s*/gm, '')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/^[\s-]*$\n?/gm, '')
+    .replace(/\s+$/, '');
+}
 function renderSub() {
   if (curSub === 'off') return;
   var txt = '';
   if (cues && cues.length) txt = cueText(v.currentTime - subDelay);
+  if (txt && NO_SDH) txt = withoutSdh(txt);
   if (subEl._t !== txt) {
     subEl._t = txt;
     subEl.textContent = '';
@@ -3935,8 +4039,9 @@ var subLang = '',
   subLangFrom = 'subsroot',
   subAddon = '',
   embReopenArmed = false;
-function subKey(lang) {
-  return languageCode(lang) || '?';
+/* Brazilian and European Portuguese (and Latin American and European Spanish) are rows of their own */
+function subKey(e) {
+  return subVariantKey(e.lang, (e.emb || e.ext).name) || '?';
 }
 function subEntries() {
   var list = [],
@@ -3950,24 +4055,29 @@ function subEntries() {
 function entryLanguageName(e) {
   return String((e.emb || e.ext).name || e.lang || '').split(' — ')[0];
 }
-/* the subtitle language asked for first, then the second one, then the rest as they came */
-function subLanguageRank(lang) {
-  if (sameLanguage(lang, WANTSUB)) return 0;
-  if (sameLanguage(lang, WANTSUB2)) return 1;
-  return 2;
+/* the subtitle language asked for first (its wanted variant, then the other), then the second one,
+   then the rest as they came */
+var SUB_RANKS = 5;
+function subLanguageRank(e) {
+  var key = subKey(e);
+  if (key === wantedVariant(WANTSUB)) return 0;
+  if (sameLanguage(e.lang, WANTSUB)) return 1;
+  if (key === wantedVariant(WANTSUB2)) return 2;
+  if (sameLanguage(e.lang, WANTSUB2)) return 3;
+  return 4;
 }
 function subLanguages() {
   var entries = subEntries(),
     byKey = {},
     found = [];
   for (var i = 0; i < entries.length; i++) {
-    var key = subKey(entries[i].lang);
+    var key = subKey(entries[i]);
     if (!byKey[key]) {
       byKey[key] = {
         key: key,
         name: entryLanguageName(entries[i]),
         wanted: wantedSubtitleLanguage(entries[i].lang),
-        rank: subLanguageRank(entries[i].lang),
+        rank: subLanguageRank(entries[i]),
         subs: []
       };
       found.push(byKey[key]);
@@ -3975,7 +4085,7 @@ function subLanguages() {
     byKey[key].subs.push(entries[i]);
   }
   var out = [];
-  for (var rank = 0; rank <= 2; rank++)
+  for (var rank = 0; rank < SUB_RANKS; rank++)
     for (var j = 0; j < found.length; j++) if (found[j].rank === rank) out.push(found[j]);
   out.anyWanted = false;
   for (var w = 0; w < out.length; w++) if (out[w].wanted) out.anyWanted = true;
@@ -4017,7 +4127,7 @@ function subRowName(e, at) {
 }
 function currentSubKey() {
   var entries = subEntries();
-  for (var i = 0; i < entries.length; i++) if (subChoice(entries[i]).on) return subKey(entries[i].lang);
+  for (var i = 0; i < entries.length; i++) if (subChoice(entries[i]).on) return subKey(entries[i]);
   return '';
 }
 /* the languages come from two lists read apart: the menu opens again once both are in */
@@ -4037,6 +4147,9 @@ function canDelaySub() {
   if (curSub.indexOf('ext:') === 0) return true;
   return curSub.indexOf('emb:') === 0 && !v.selectTextTrack;
 }
+/* the names of the Style menu's colours (SUB_COLORS) and when Sync by ear heard its line (-1: not yet) */
+var SUB_COLOR_NAMES = [P.white, P.yellow, P.cyan, P.green, P.lightGray],
+  heardAt = -1;
 /* the lists of the buttons on the left open on the left, next to them */
 var menuAtLeft = false;
 function choiceRow(label, on, tail) {
@@ -4229,10 +4342,15 @@ function openMenu(view) {
       '<div class=mi>' +
       P.colour +
       ': ' +
-      (subColor.toLowerCase() === '#ffe600' ? P.yellow : P.white) +
+      SUB_COLOR_NAMES[SUB_COLORS.indexOf(subColor.toLowerCase())] +
       '</div>';
     menuItems.push({ k: 'color' });
-    html += '<div class=mi>' + P.background + ': ' + (subBgOp > 0 ? P.on : P.off) + '</div>';
+    html +=
+      '<div class=mi>' +
+      P.background +
+      ': ' +
+      (subBgOp > 0 ? Math.round(subBgOp * 100) + '%' : P.off) +
+      '</div>';
     menuItems.push({ k: 'bg' });
     html += '<div class=mi>' + P.higher + '</div>';
     menuItems.push({ k: 'pos+' });
@@ -4240,6 +4358,10 @@ function openMenu(view) {
     menuItems.push({ k: 'pos-' });
     html += '<div class=mi>' + P.opacity + ': ' + Math.round(subOpacity * 100) + '%</div>';
     menuItems.push({ k: 'opacity' });
+    html += '<div class=mi>' + P.outlineWidth + ': ' + P[subOutlineWidth] + '</div>';
+    menuItems.push({ k: 'outline' });
+    html += '<div class=mi>' + P.shadow + ': ' + (subShadow ? P.on : P.off) + '</div>';
+    menuItems.push({ k: 'shadow' });
   } else if (view === 'delay') {
     html += '<div class=mh>' + P.delay + ': ' + (subDelay > 0 ? '+' : '') + subDelay.toFixed(1) + 's</div>';
     html += '<div class=mi>' + P.later + '</div>';
@@ -4248,6 +4370,8 @@ function openMenu(view) {
     menuItems.push({ k: 'd-' });
     html += '<div class=mi>' + P.reset + '</div>';
     menuItems.push({ k: 'd0' });
+    html += '<div class=mi>' + (heardAt < 0 ? P.syncByEar : P.syncNowSee) + '</div>';
+    menuItems.push({ k: 'ear' });
   }
   menu.innerHTML = html;
   menu.className = menuAtLeft ? 'show atleft' : 'show';
@@ -4317,16 +4441,17 @@ function chooseMenu() {
     return;
   }
   if (it.k === 'color') {
-    subColor = subColor.toLowerCase() === '#ffe600' ? '#ffffff' : '#ffe600';
+    subColor = nextChoice(SUB_COLORS, subColor);
     keepSetting('subsColor', subColor);
     restyleSub();
     reopen();
     return;
   }
   if (it.k === 'bg') {
-    subBgOp = subBgOp > 0 ? 0 : 0.6;
-    /* written as Settings writes its Transparent and None */
-    keepSetting('subsBgStyle', subBgOp > 0 ? '.6' : '0');
+    var bg = nextChoice(SUB_BACKGROUNDS, String(subBgOp).replace(/^0\./, '.'));
+    subBgOp = parseFloat(bg);
+    /* written as Settings writes its choices */
+    keepSetting('subsBgStyle', bg);
     restyleSub();
     reopen();
     return;
@@ -4339,9 +4464,30 @@ function chooseMenu() {
     return;
   }
   if (it.k === 'opacity') {
-    subOpacity = subOpacity <= 0.45 ? 1 : Math.round((subOpacity - 0.2) * 10) / 10;
+    subOpacity = subOpacity <= 0.65 ? 1 : Math.round((subOpacity - 0.2) * 10) / 10;
     restyleSub();
     keepSetting('subsOpacity', subOpacity);
+    reopen();
+    return;
+  }
+  if (it.k === 'outline' || it.k === 'shadow') {
+    if (it.k === 'outline')
+      keepSetting('subsOutlineWidth', (subOutlineWidth = nextChoice(SUB_OUTLINE_ORDER, subOutlineWidth)));
+    else keepSetting('subsShadow', (subShadow = !subShadow));
+    restyleSub();
+    reopen();
+    return;
+  }
+  /* Sync by ear: OK when a line is heard, OK again when its subtitle shows; the subtitles move by
+     the time between the two presses */
+  if (it.k === 'ear') {
+    if (heardAt < 0) heardAt = v.currentTime;
+    else {
+      subDelay = Math.round((subDelay - (v.currentTime - heardAt)) * 10) / 10;
+      heardAt = -1;
+      saveTitlePref('delay', subDelay);
+      restyleSub();
+    }
     reopen();
     return;
   }

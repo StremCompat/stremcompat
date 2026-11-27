@@ -31,7 +31,7 @@ body.featured.navopen #heroBtn{background:rgba(255,255,255,.16);color:#fff}
 body.featured #heroDots{display:block;position:absolute;left:1500px;bottom:27px;height:10px;white-space:nowrap}
 #heroDots span{display:inline-block;vertical-align:top;width:10px;height:10px;margin-right:8px;border-radius:5px;background:rgba(255,255,255,.35)}
 #heroDots span.on{width:30px;background:#fff}
-#heroDesc.roll{display:block;-webkit-line-clamp:none}
+#heroDesc.paging{display:block;-webkit-line-clamp:none;max-height:none}
 
 /* ---------- rows ---------- */
 #rowsClip{position:absolute;top:396px;left:128px;right:0;bottom:0;overflow:hidden}
