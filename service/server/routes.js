@@ -20,6 +20,7 @@ var {
 var { seasonEpisodes } = require('./episodes');
 var { remoteAddress, setServerAddress, streamingUrl } = require('./server-address');
 var { getStreamRef, storeStreamRef } = require('./stream-refs');
+var { tmdbText } = require('./tmdb');
 var { handleProxy } = require('./proxy');
 var { playerConstants, playerContext, playerPage } = require('./player-page');
 var { embCues, embStart, embTracks, stopReading, subtitleCues } = require('./subtitles');
@@ -286,6 +287,7 @@ var ROUTES = {
   '/play': play,
   '/playinfo': playInfo,
   '/streamref-alive': streamAlive,
+  '/tmdb-text': tmdbText,
   '/meta': titleArt,
   '/subs': subtitleList,
   '/watchedset': watchedSet,

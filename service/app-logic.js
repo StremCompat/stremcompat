@@ -733,6 +733,7 @@ var UI_TEXT = {
     subtitlePosition: 'Subtitle position',
     subtitleOpacity: 'Subtitle opacity',
     subtitleNoSdh: 'Hide sounds and speaker names',
+    tmdbNotice: 'This product uses the TMDB API but is not endorsed or certified by TMDB',
     low: 'Low',
     middle: 'Middle',
     high: 'High',
@@ -1336,6 +1337,7 @@ var UI_TEXT = {
     subtitlePosition: 'Posição da legenda',
     subtitleOpacity: 'Opacidade da legenda',
     subtitleNoSdh: 'Esconder sons e nomes de quem fala',
+    tmdbNotice: 'Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB',
     low: 'Baixa',
     middle: 'No meio',
     high: 'Alta',
@@ -3950,14 +3952,32 @@ function getMeta(type, id, cb) {
     cb(null);
     return;
   }
-  /* the text in the viewer's language is asked at the same time, and waited for up to 5 s */
-  var local = isImdb(id) ? localMetaBase(type, id) : '',
+  /* The text in the viewer's language is asked at the same time, and waited for up to 5 s: from a
+     metadata addon in that language when one is installed, otherwise from TMDB through the local
+     server (server/tmdb.js), which answers the same way; English needs neither. */
+  var localBase = isImdb(id) ? localMetaBase(type, id) : '',
+    local = localBase
+      ? localBase +
+        '/meta/' +
+        type +
+        '/' +
+        encodeURIComponent(id) +
+        '.json' +
+        addonQueryFor(addons(), localBase)
+      : isImdb(id) && !/^en/i.test(UI_LANG)
+        ? '/tmdb-text?type=' +
+          encodeURIComponent(type) +
+          '&id=' +
+          encodeURIComponent(id) +
+          '&lang=' +
+          encodeURIComponent(UI_LANG)
+        : '',
     localMeta = null,
     localDone = !local,
     whenLocal = null;
   if (local)
     xhrJson(
-      local + '/meta/' + type + '/' + encodeURIComponent(id) + '.json' + addonQueryFor(addons(), local),
+      local,
       function (j) {
         localMeta = j && j.meta;
         localDone = true;
@@ -5233,6 +5253,8 @@ function settingsCategories() {
     { k: '__reload', lb: tx('reloadApp'), action: true },
     { head: tx('supportGroup'), id: 'support' },
     { k: '__support', lb: tx('supportCoffee'), action: true },
+    /* titles' and episodes' texts in the interface's language come from TMDB (server/tmdb.js) */
+    { k: '__tmdb', lb: tx('tmdbNotice'), info: true },
     { head: tx('signOut'), id: 'logout' },
     { k: '__logout', lb: tx('signOut'), action: true }
   ];

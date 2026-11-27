@@ -395,6 +395,8 @@ function settingsCategories() {
     { k: '__reload', lb: tx('reloadApp'), action: true },
     { head: tx('supportGroup'), id: 'support' },
     { k: '__support', lb: tx('supportCoffee'), action: true },
+    /* titles' and episodes' texts in the interface's language come from TMDB (server/tmdb.js) */
+    { k: '__tmdb', lb: tx('tmdbNotice'), action: true, info: true },
     { head: tx('signOut'), id: 'logout' },
     { k: '__logout', lb: tx('signOut'), action: true }
   ];

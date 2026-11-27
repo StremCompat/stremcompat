@@ -115,14 +115,32 @@ function getMeta(type, id, cb) {
     cb(null);
     return;
   }
-  /* the text in the viewer's language is asked at the same time, and waited for up to 5 s */
-  var local = isImdb(id) ? localMetaBase(type, id) : '',
+  /* The text in the viewer's language is asked at the same time, and waited for up to 5 s: from a
+     metadata addon in that language when one is installed, otherwise from TMDB through the local
+     server (server/tmdb.js), which answers the same way; English needs neither. */
+  var localBase = isImdb(id) ? localMetaBase(type, id) : '',
+    local = localBase
+      ? localBase +
+        '/meta/' +
+        type +
+        '/' +
+        encodeURIComponent(id) +
+        '.json' +
+        addonQueryFor(addons(), localBase)
+      : isImdb(id) && !/^en/i.test(UI_LANG)
+        ? '/tmdb-text?type=' +
+          encodeURIComponent(type) +
+          '&id=' +
+          encodeURIComponent(id) +
+          '&lang=' +
+          encodeURIComponent(UI_LANG)
+        : '',
     localMeta = null,
     localDone = !local,
     whenLocal = null;
   if (local)
     xhrJson(
-      local + '/meta/' + type + '/' + encodeURIComponent(id) + '.json' + addonQueryFor(addons(), local),
+      local,
       function (j) {
         localMeta = j && j.meta;
         localDone = true;

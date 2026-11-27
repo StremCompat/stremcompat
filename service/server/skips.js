@@ -89,7 +89,7 @@ function fromKitsu(id, episode, cb) {
 }
 
 /* /skips?vid=tt0903747:3:5, kitsu:12:1, or tt0133093 for a film */
-function skipTimes(q, res) {
+function skipTimes(req, res, q) {
   var vid = String(q.vid || ''),
     imdb = vid.match(/^(tt\d+)(?::(\d+):(\d+))?$/),
     kitsu = vid.match(/^kitsu:(\d+):(\d+)$/);

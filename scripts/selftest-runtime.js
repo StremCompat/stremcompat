@@ -1528,6 +1528,41 @@ async function main() {
       appVersion,
       'the update check does not say which version is running'
     );
+    /* titles' and episodes' texts in the interface's language from TMDB, answered like a metadata
+       addon (tmdb.js); English is not asked, and an answer is kept */
+    var tmdbAsked = [];
+    var tmdbFake = http.createServer(function (rq, rs) {
+      tmdbAsked.push(rq.url);
+      var body = /^\/find\/tt1\?/.test(rq.url)
+        ? { tv_results: [{ id: 5 }], movie_results: [] }
+        : /^\/tv\/5\?append_to_response=season\/1,season\/2&/.test(rq.url)
+          ? { 'season/1': { episodes: [{ season_number: 1, episode_number: 2, name: 'Nome do episódio', overview: 'Resumo' }] } }
+          : /^\/tv\/5\?/.test(rq.url)
+            ? { name: 'Nome', overview: 'Sinopse em português', number_of_seasons: 2 }
+            : {};
+      rs.writeHead(200, { 'Content-Type': 'application/json' });
+      rs.end(JSON.stringify(body));
+    });
+    await new Promise(function (done) { tmdbFake.listen(0, '127.0.0.1', done); });
+    process.env.SC_TMDB_URL = 'http://127.0.0.1:' + tmdbFake.address().port;
+    var tmdbFile = require.resolve(path.join(root, 'service', 'server', 'tmdb.js'));
+    delete require.cache[tmdbFile];
+    var tmdb = require(tmdbFile);
+    function tmdbAsk(q) {
+      return new Promise(function (done) {
+        tmdb.tmdbText(null, { writeHead: function () {}, end: function (b) { done(JSON.parse(b)); } }, q);
+      });
+    }
+    var inPortuguese = await tmdbAsk({ type: 'series', id: 'tt1', lang: 'pt-BR' });
+    assert.strictEqual(inPortuguese.meta.description, 'Sinopse em português', 'the synopsis in the interface language was not given');
+    assert.deepStrictEqual(inPortuguese.meta.videos, [{ season: 1, episode: 2, name: 'Nome do episódio', overview: 'Resumo' }], 'the episodes were not given as an addon lists them');
+    assert.ok(tmdbAsked.some(function (u) { return /language=pt-BR/.test(u); }), 'TMDB was not asked in the interface language');
+    var asks = tmdbAsked.length;
+    await tmdbAsk({ type: 'series', id: 'tt1', lang: 'pt-BR' });
+    assert.strictEqual(tmdbAsked.length, asks, 'an answer already had was asked again');
+    assert.strictEqual((await tmdbAsk({ type: 'series', id: 'tt1', lang: 'en-US' })).meta, null, 'TMDB was asked for English');
+    tmdbFake.close();
+    delete process.env.SC_TMDB_URL;
     var skips = require(path.join(root, 'service', 'server', 'skips.js'));
     assert.deepStrictEqual(
       skips.fromIntroDb({ intro: { start_sec: 62, end_sec: 91 }, recap: null, outro: { start_sec: 2794, end_sec: 2848 } }),
