@@ -2372,7 +2372,8 @@ function forgetProfileData() {
 /* push one library item up to the account (datastorePut = how Stremio persists it) */
 /* Signing out: the account is told, and what this TV kept of it is forgotten */
 function signOut() {
-  var ak = authKey();
+  /* the account's own key: signing out the owner signs every profile out (stremioProfiles) */
+  var ak = lsJson('stremioMasterKey') || authKey();
   postJson(API + '/api/logout', { authKey: ak }, function () {}, 4000);
   var kill = [];
   for (var i = 0; i < localStorage.length; i++) {
@@ -2381,6 +2382,8 @@ function signOut() {
       k === 'authKey' ||
       k === 'user' ||
       k === 'profileFace' ||
+      k === 'stremioMasterKey' ||
+      k === 'stremioProfileId' ||
       k === 'newEpisodes' ||
       k === 'addons' ||
       k === 'addonsLastModified' ||
@@ -5254,7 +5257,7 @@ function settingsCategories() {
     { head: tx('supportGroup'), id: 'support' },
     { k: '__support', lb: tx('supportCoffee'), action: true },
     /* titles' and episodes' texts in the interface's language come from TMDB (server/tmdb.js) */
-    { k: '__tmdb', lb: tx('tmdbNotice'), info: true },
+    { k: '__tmdb', lb: tx('tmdbNotice'), action: true, info: true },
     { head: tx('signOut'), id: 'logout' },
     { k: '__logout', lb: tx('signOut'), action: true }
   ];

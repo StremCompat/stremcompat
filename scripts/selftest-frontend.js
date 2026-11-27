@@ -716,4 +716,48 @@ assert.ok(discoverTypes.some(function (type) { return type.value === 'anime' && 
 run(memoryStorage({ uiLanguage: 'pt-BR' }), 'scrLogin', null, 'pt-BR');
 run(memoryStorage({ uiLanguage: 'unsupported-locale' }), 'scrLogin', null, 'en-US');
 run(emptyStorage(), 'scrLogin', { lgEmail: true, lgPass: true });
+/* Stremio's profiles: listed with the owner's key, opened with a PIN for a key of their own; a wrong
+   PIN or an answer of another shape leaves the account as it was */
+(function stremioProfilesSwitch() {
+  function sandbox(answers) {
+    var store = { authKey: 'owner-key', user: { email: 'a@b.c', premiumPrefs: { userProfiles: [{}, {}] } } };
+    var ctx = {
+      API: 'https://api', asked: [], cleared: 0, on: function () {}, $: function () { return null; },
+      isNuvioAccount: function () { return false; },
+      lsJson: function (k) { return store[k]; },
+      lsSet: function (k, v) { store[k] = v; },
+      authKey: function () { return store.authKey; },
+      user: function () { return store.user; },
+      tx: function (k) { return k; },
+      forgetProfileData: function () { ctx.cleared++; },
+      postJson: function (u, body, cb) { ctx.asked.push([u, body]); cb(answers(u, body)); }
+    };
+    ctx.store = store;
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'views', 'profiles.js'), 'utf8') + ';this.sp=stremioProfiles;this.has=hasStremioProfiles;', ctx);
+    return ctx;
+  }
+  var profiles = [{ _id: 'm', name: 'Owner', isMaster: true }, { _id: 'k', name: 'Kids', hasPin: true }];
+  var ctx = sandbox(function (u, body) {
+    if (/getUser$/.test(u)) return { result: body.authKey === 'kid-key' ? { email: 'kid' } : { premiumPrefs: { userProfiles: profiles } } };
+    return body.pin === '1234' ? { result: { authKey: 'kid-key' } } : { error: { message: 'wrong pin' } };
+  });
+  assert.ok(ctx.has(), 'an account with two profiles did not ask who is watching');
+  var list;
+  ctx.sp.list(function (l) { list = l; });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(list.map(function (p) { return [p.index, p.name, p.locked, p.current]; }))), [['m', 'Owner', false, true], ['k', 'Kids', true, false]], 'the profiles were not listed');
+  var result;
+  ctx.sp.use(list[1], '0000', function (ok, wrong) { result = [ok, wrong]; });
+  assert.deepStrictEqual(result, [false, true], 'a wrong PIN was not told apart');
+  assert.strictEqual(ctx.store.authKey, 'owner-key', 'a wrong PIN changed the account');
+  ctx.sp.use(list[1], '1234', function (ok) { result = ok; });
+  assert.ok(result && ctx.store.authKey === 'kid-key' && ctx.store.stremioMasterKey === 'owner-key' && ctx.store.stremioProfileId === 'k' && ctx.cleared === 1, 'the profile was not opened with its own key');
+  ctx.sp.list(function (l) { list = l; });
+  assert.strictEqual(ctx.asked[ctx.asked.length - 1][1].authKey, 'owner-key', 'the profiles were not listed with the owner key');
+  ctx.sp.use(list[0], '', function (ok) { result = ok; });
+  assert.ok(result && ctx.store.authKey === 'owner-key', 'going back to the owner did not use the owner key');
+  var odd = sandbox(function () { return { result: { premiumPrefs: { userProfiles: 'unexpected' } } }; });
+  odd.sp.list(function (l) { list = l; });
+  assert.strictEqual(list.length, 0, 'an answer of another shape was shown as profiles');
+  assert.strictEqual(odd.store.authKey, 'owner-key', 'an answer of another shape changed the account');
+})();
 console.log('OK: Chromium 38 startup keeps English as the fallback, persists Brazilian Portuguese and reaches login or home.');

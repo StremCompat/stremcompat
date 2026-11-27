@@ -2676,7 +2676,8 @@ function forgetProfileData() {
 /* push one library item up to the account (datastorePut = how Stremio persists it) */
 /* Signing out: the account is told, and what this TV kept of it is forgotten */
 function signOut() {
-  var ak = authKey();
+  /* the account's own key: signing out the owner signs every profile out (stremioProfiles) */
+  var ak = lsJson('stremioMasterKey') || authKey();
   postJson(API + '/api/logout', { authKey: ak }, function () {}, 4000);
   var kill = [];
   for (var i = 0; i < localStorage.length; i++) {
@@ -2685,6 +2686,8 @@ function signOut() {
       k === 'authKey' ||
       k === 'user' ||
       k === 'profileFace' ||
+      k === 'stremioMasterKey' ||
+      k === 'stremioProfileId' ||
       k === 'newEpisodes' ||
       k === 'addons' ||
       k === 'addonsLastModified' ||
@@ -7033,7 +7036,7 @@ function settingsCategories() {
     { head: tx('supportGroup'), id: 'support' },
     { k: '__support', lb: tx('supportCoffee'), action: true },
     /* titles' and episodes' texts in the interface's language come from TMDB (server/tmdb.js) */
-    { k: '__tmdb', lb: tx('tmdbNotice'), info: true },
+    { k: '__tmdb', lb: tx('tmdbNotice'), action: true, info: true },
     { head: tx('signOut'), id: 'logout' },
     { k: '__logout', lb: tx('signOut'), action: true }
   ];
@@ -8909,9 +8912,10 @@ var setupPanel = {
     setF(this.els, this.idx);
   }
 };
-// "Who is watching?": the profiles of a Nuvio account on a screen of their own, at every start
-// (the profile chosen last has the focus), after signing in and from the profile at the top of
-// the side menu. A profile can be added there, and its name, colour and avatar changed.
+// "Who is watching?": the profiles of a Nuvio account, or of a Stremio account that has some, on a
+// screen of their own, at every start (the profile chosen last has the focus), after signing in and
+// from the profile at the top of the side menu. A Nuvio profile can be added there, and its name,
+// colour and avatar changed; Stremio's are managed on the phone or the web, as in Stremio's TV app.
 
 /* A round face: the avatar when it loads, until then (or without one) the initial on the
    profile's colour. Nuvio gives both; a Stremio account has its email's initial. */
@@ -8927,12 +8931,89 @@ function drawFace(el, face) {
   };
   img.src = face.avatar;
 }
-/* the profile in use: Nuvio's as chosen (kept by profilePanel.use), or the Stremio account */
+/* the profile in use: as chosen (kept by profilePanel.use), or the Stremio account */
 function currentFace() {
   var u = user() || {};
   if (isNuvioAccount()) return lsJson('profileFace') || { name: u.email || '', color: '#1E88E5', avatar: '' };
-  return { name: u.email || tx('connectedAccount'), color: '#0F766E', avatar: '' };
+  return (
+    (hasStremioProfiles() && lsJson('profileFace')) || {
+      name: u.email || tx('connectedAccount'),
+      color: '#0F766E',
+      avatar: ''
+    }
+  );
 }
+/* ---------- Stremio's profiles ----------
+   Stremio's API for them is not documented; it is read from Stremio's web app. The account's own
+   key lists them (getUser: premiumPrefs.userProfiles) and opens one (premiumPrefs/authenticateProfile,
+   with its PIN), which gives that profile a key of its own: the library, Continue Watching and addons
+   follow it as they follow any account. The owner's key is kept to list and switch again. Anything
+   unexpected leaves the account as it was. */
+function hasStremioProfiles() {
+  if (isNuvioAccount()) return false;
+  var u = user() || {},
+    list = u.premiumPrefs && u.premiumPrefs.userProfiles;
+  return (
+    !!lsJson('stremioMasterKey') ||
+    (Object.prototype.toString.call(list) === '[object Array]' && list.length > 1)
+  );
+}
+var stremioProfiles = {
+  masterKey: function () {
+    return lsJson('stremioMasterKey') || authKey();
+  },
+  /* cb(list) as the panel shows Nuvio's: { index, name, color, avatar, locked, current, master } */
+  list: function (cb) {
+    var master = this.masterKey();
+    postJson(API + '/api/getUser', { authKey: master }, function (u) {
+      var me = u && u.result,
+        raw = me && me.premiumPrefs && me.premiumPrefs.userProfiles,
+        inUse = lsJson('stremioProfileId') || '';
+      if (Object.prototype.toString.call(raw) !== '[object Array]') return cb([]);
+      var list = [];
+      for (var i = 0; i < raw.length; i++) {
+        var p = raw[i] || {},
+          id = p._id || p.id || p.profileId;
+        if (!id) continue;
+        list.push({
+          index: String(id),
+          name: p.name || '',
+          color: PROFILE_COLORS[list.length % PROFILE_COLORS.length],
+          avatar: /^https?:\/\//.test(p.avatar || '') ? p.avatar : '',
+          locked: !!(p.hasPin || p.locked),
+          master: !!p.isMaster,
+          current: inUse ? inUse === String(id) : !!p.isMaster
+        });
+      }
+      cb(list);
+    });
+  },
+  /* done(ok, wrongPin): the profile's key in place of the one in use */
+  use: function (p, pin, done) {
+    var master = this.masterKey();
+    function keep(key, who) {
+      lsSet('stremioMasterKey', master);
+      lsSet('stremioProfileId', p.index);
+      lsSet('authKey', key);
+      if (who) lsSet('user', who);
+      forgetProfileData();
+      done(true, false);
+    }
+    /* the owner's profile is the owner's key */
+    if (p.master && !p.locked) return keep(master, null);
+    var body = { authKey: master, profileId: p.index };
+    if (pin) body.pin = pin;
+    postJson(API + '/api/premiumPrefs/authenticateProfile', body, function (r) {
+      var res = r && r.result,
+        key = res && (res.authKey || res.auth_key);
+      if (!key) return done(false, !!(p.locked && r && r.error));
+      if (res.user) return keep(key, res.user);
+      postJson(API + '/api/getUser', { authKey: key }, function (u) {
+        keep(key, u && u.result);
+      });
+    });
+  }
+};
 function paintProfileChip() {
   var face = currentFace();
   drawFace($('navFace'), face);
@@ -8976,7 +9057,7 @@ function startProfiles(then) {
 /* OK on the profile item: Nuvio switches profiles; a Stremio account has one, so it opens its
    Account settings */
 function openProfile() {
-  if (!isNuvioAccount()) {
+  if (!isNuvioAccount() && !hasStremioProfiles()) {
     topNav.switchTo(chipTarget.indexOf('set'));
     return settings.openCategory('account');
   }
@@ -9023,6 +9104,13 @@ var profilePanel = {
     this.account = key;
     this.done = done;
     this.cancel = cancel || null;
+    /* a Stremio account with a single profile (or one Stremio's answer does not fit) goes on as it is */
+    if (!isNuvioAccount())
+      return stremioProfiles.list(function (list) {
+        if (list.length < 2) return done(false);
+        self.list = list;
+        self.buildPick();
+      });
     xhrJson(
       '/nuvioprofiles?key=' + encodeURIComponent(key),
       function (j) {
@@ -9063,7 +9151,7 @@ var profilePanel = {
       this.addCard(p.name || tx('profileNumber', p.index), p, p.locked ? tx('profileLocked') : '');
       if (p.current) this.idx = i;
     }
-    if (this.list.length < MAX_PROFILES) this.addCard(tx('addProfile'), null, '');
+    if (isNuvioAccount() && this.list.length < MAX_PROFILES) this.addCard(tx('addProfile'), null, '');
     this.open = true;
     this.paint();
   },
@@ -9109,6 +9197,16 @@ var profilePanel = {
       lsSet('profileFace', { name: p.name, color: p.color, avatar: p.avatar });
       return this.done(false);
     }
+    if (!isNuvioAccount())
+      return stremioProfiles.use(p, pin, function (ok, wrongPin) {
+        if (!ok) {
+          self.open = true;
+          toast(wrongPin ? tx('pinWrong') : tx('profilesUnavailable'));
+          return wrongPin ? self.choose(self.idx) : null;
+        }
+        lsSet('profileFace', { name: p.name, color: p.color, avatar: p.avatar });
+        self.done(!p.current);
+      });
     xhrJson(
       '/nuvioprofile?key=' +
         encodeURIComponent(this.account) +
@@ -9344,7 +9442,8 @@ var profilePanel = {
     }
     if (this.mode === 'pick') {
       setF(this.els, this.zone === 'row' ? this.idx : -1);
-      var canEdit = !!this.list[this.idx];
+      /* Stremio's profiles are edited on the phone or the web */
+      var canEdit = isNuvioAccount() && !!this.list[this.idx];
       $('pfEditBtn').style.visibility = canEdit ? '' : 'hidden';
       $('pfEditBtn').className = this.zone === 'edit' ? 'f' : '';
       return;
@@ -9413,7 +9512,7 @@ var profilePanel = {
     if (this.zone === 'row') {
       if (k === 37) this.idx = Math.max(0, this.idx - 1);
       else if (k === 39) this.idx = Math.min(this.els.length - 1, this.idx + 1);
-      else if (k === 40 && this.list[this.idx]) this.zone = 'edit';
+      else if (k === 40 && isNuvioAccount() && this.list[this.idx]) this.zone = 'edit';
       else if (k === 13) return this.choose(this.idx);
     } else if (k === 38) this.zone = 'row';
     else if (k === 13) return this.edit(this.list[this.idx]);
@@ -13193,8 +13292,8 @@ function boot() {
       $('boot').style.display = 'none';
       return;
     }
-    /* a Nuvio account says who is watching before Home is built */
-    if (isNuvioAccount()) startProfiles(startHome);
+    /* a Nuvio account, or a Stremio account with profiles, says who is watching before Home is built */
+    if (isNuvioAccount() || hasStremioProfiles()) startProfiles(startHome);
     else startHome();
   } catch (error) {
     window.__SC_BOOT_ERROR__((error && error.message) || String(error), 'BOOT');

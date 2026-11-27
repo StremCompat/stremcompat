@@ -208,7 +208,8 @@ function forgetProfileData() {
 /* push one library item up to the account (datastorePut = how Stremio persists it) */
 /* Signing out: the account is told, and what this TV kept of it is forgotten */
 function signOut() {
-  var ak = authKey();
+  /* the account's own key: signing out the owner signs every profile out (stremioProfiles) */
+  var ak = lsJson('stremioMasterKey') || authKey();
   postJson(API + '/api/logout', { authKey: ak }, function () {}, 4000);
   var kill = [];
   for (var i = 0; i < localStorage.length; i++) {
@@ -217,6 +218,8 @@ function signOut() {
       k === 'authKey' ||
       k === 'user' ||
       k === 'profileFace' ||
+      k === 'stremioMasterKey' ||
+      k === 'stremioProfileId' ||
       k === 'newEpisodes' ||
       k === 'addons' ||
       k === 'addonsLastModified' ||

@@ -46,8 +46,8 @@ function boot() {
       $('boot').style.display = 'none';
       return;
     }
-    /* a Nuvio account says who is watching before Home is built */
-    if (isNuvioAccount()) startProfiles(startHome);
+    /* a Nuvio account, or a Stremio account with profiles, says who is watching before Home is built */
+    if (isNuvioAccount() || hasStremioProfiles()) startProfiles(startHome);
     else startHome();
   } catch (error) {
     window.__SC_BOOT_ERROR__((error && error.message) || String(error), 'BOOT');
