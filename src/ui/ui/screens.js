@@ -69,6 +69,7 @@ function updateLogoBg() {
 function screenFocus() {
   if (SCR === 'search') return { zone: search.zone, rowIdx: search.rowIdx };
   if (SCR === 'sim') return { idx: similar.idx };
+  if (SCR === 'disc') return { zone: disc.zone, idx: disc.idx, filterIdx: disc.filterIdx };
   if (SCR === 'detail' && detail.type === 'series') {
     var ep = detail.currentEpisode();
     return ep ? { vid: ep.id } : null;
@@ -101,7 +102,7 @@ function goScr(name, params, noStack) {
     detail.enter(params);
   } else if (name === 'disc') {
     showScr('disc');
-    disc.enter();
+    disc.enter(params);
   } else if (name === 'search') {
     showScr('search');
     search.enter(params);

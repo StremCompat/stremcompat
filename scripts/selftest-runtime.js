@@ -1569,6 +1569,17 @@ async function main() {
       [{ kind: 'intro', start: 62, end: 91 }, { kind: 'outro', start: 2794, end: 2848 }],
       'IntroDB times were not read'
     );
+    /* the subtitles made for the video's release first (subtitle-addons.js) */
+    var subAddons = require(path.join(root, 'service', 'server', 'subtitle-addons.js'));
+    var merged = subAddons.mergeSubtitles(
+      [{ name: 'OS', json: { subtitles: [
+        { lang: 'pob', url: 'dvd', subtitleFileName: 'Show.S01E01.DVDRip.XviD-ORPHEUS.srt' },
+        { lang: 'pob', url: 'bluray', subtitleFileName: 'Show.S01E01.720p.BluRay.x264-DEMAND.srt' }
+      ] } }],
+      'Show.S01E01.720p.BluRay.x264-DEMAND.mkv'
+    );
+    assert.deepStrictEqual(merged.map(function (s) { return s.u; }), ['bluray', 'dvd'], 'the subtitle made for the release did not come first');
+    assert.ok(merged[0].fit > merged[1].fit, 'the release fit was not given to the player');
     assert.deepStrictEqual(
       skips.fromIntroDb({ outro: { start_sec: 6000, end_sec: 6300 }, post_credits: { start_sec: 6300, end_sec: 6420 } }),
       [{ kind: 'outro', start: 6000, end: 6300 }, { kind: 'post', start: 6300, end: 6420 }],

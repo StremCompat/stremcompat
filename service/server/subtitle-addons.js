@@ -51,6 +51,8 @@ function videoExtra(ref, cb) {
   if (!stream) return cb(extra);
   var fn = stream.behaviorHints && stream.behaviorHints.filename;
   if (fn) extra.filename = fn;
+  /* the release's name, for the subtitles made for it (releaseMatch); not sent to the addons */
+  extra.release = fn || String(stream.title || stream.name || '').split('\n')[0];
   if (!isStreamingUrl(stream.url)) return cb(extra);
   within(
     HASH_TIMEOUT_MS,
@@ -68,9 +70,38 @@ function videoExtra(ref, cb) {
   );
 }
 
-/* one list, ordered English first then by language name, at most PER_LANGUAGE per language;
-   each entry keeps the addon it came from for the menu */
-function mergeSubtitles(answers) {
+/* How well a subtitle's release fits the video's: the words they share (Breaking.Bad.S01E01.
+   720p.BluRay.x264-DEMAND and its subtitle share the source, the resolution and the group), the
+   group counting more. A subtitle made for the same release is the one in sync. */
+function releaseWords(name) {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/\.(srt|vtt|ass|ssa|sub|mkv|mp4|avi)$/, '')
+    .split(/[^a-z0-9]+/)
+    .filter(function (w) {
+      return w.length > 1;
+    });
+}
+function releaseMatch(video, sub) {
+  var want = releaseWords(video),
+    has = releaseWords(sub);
+  if (!want.length || !has.length) return 0;
+  var score = 0,
+    seen = {};
+  for (var i = 0; i < want.length; i++) seen[want[i]] = 1;
+  for (var j = 0; j < has.length; j++)
+    if (seen[has[j]]) {
+      score++;
+      delete seen[has[j]];
+    }
+  /* the group: the last word of both */
+  if (want[want.length - 1] === has[has.length - 1]) score += 3;
+  return score;
+}
+
+/* one list, ordered English first then by language name, at most PER_LANGUAGE per language
+   (those made for this release first); each entry keeps the addon it came from for the menu */
+function mergeSubtitles(answers, release) {
   var out = [],
     per = {},
     seenUrl = {};
@@ -81,16 +112,31 @@ function mergeSubtitles(answers) {
         u = subs[i].url;
       if (!lang || !u || seenUrl[u]) continue;
       seenUrl[u] = 1;
-      per[lang] = (per[lang] || 0) + 1;
-      if (per[lang] > PER_LANGUAGE) continue;
-      out.push({ lang: lang, name: langName(lang), src: answer.name || '', u: u, n: per[lang] });
+      var rel = String(subs[i].subtitleFileName || subs[i].movieReleaseName || subs[i].releaseName || '');
+      out.push({
+        lang: lang,
+        name: langName(lang),
+        src: answer.name || '',
+        u: u,
+        n: out.length,
+        rel: rel,
+        fit: releaseMatch(release, rel)
+      });
     }
+  });
+  /* the best fits of each language are the ones kept */
+  out.sort(function (a, b) {
+    return b.fit - a.fit || a.n - b.n;
+  });
+  out = out.filter(function (s) {
+    per[s.lang] = (per[s.lang] || 0) + 1;
+    return per[s.lang] <= PER_LANGUAGE;
   });
   out.sort(function (a, b) {
     if (a.lang === 'eng' && b.lang !== 'eng') return -1;
     if (b.lang === 'eng' && a.lang !== 'eng') return 1;
     if (a.name !== b.name) return a.name < b.name ? -1 : 1;
-    return a.n - b.n;
+    return b.fit - a.fit || a.n - b.n;
   });
   return out;
 }
@@ -142,7 +188,7 @@ function addonSubtitles(body, cb) {
           answers.sort(function (a, b) {
             return a.order - b.order;
           });
-          var merged = mergeSubtitles(answers);
+          var merged = mergeSubtitles(answers, extra.release);
           if (merged.length) remember(key, merged);
           cb(merged);
         }
@@ -154,5 +200,6 @@ function addonSubtitles(body, cb) {
 module.exports = {
   addonSubtitles: addonSubtitles,
   mergeSubtitles: mergeSubtitles,
+  releaseMatch: releaseMatch,
   subtitlesUrl: subtitlesUrl
 };

@@ -23,7 +23,7 @@ function heroMetaHtml(m) {
 window.__SC_HERO_META__ = heroMetaHtml;
 /* Action • Crime • Drama, shown with the featured titles */
 function heroGenres(genres) {
-  return (genres || []).slice(0, 3).join('  •  ');
+  return genreNames((genres || []).slice(0, 3)).join('  •  ');
 }
 /* a title in progress starts with where the viewer stopped */
 function heroMetaOf(it) {
@@ -195,14 +195,15 @@ function makeBoard(loader) {
         var lu = 'https://images.metahub.space/logo/medium/' + it.id + '/img';
         var im = new Image();
         im.onload = function () {
-          if (self.heroItem === it) {
+          /* not over the logo in the viewer's language (heroLocal) */
+          if (self.heroItem === it && !(it.localText && it.localText.logo)) {
             lg.src = lu;
             lg.style.display = 'block';
             tt.style.display = 'none';
           }
         };
         im.onerror = function () {
-          if (self.heroItem === it) {
+          if (self.heroItem === it && !(it.localText && it.localText.logo)) {
             tt.textContent = it.name || '';
             tt.className = heroTitleClass(it.name);
             tt.style.display = '';
@@ -236,6 +237,36 @@ function makeBoard(loader) {
           }
         });
       }
+      this.heroLocal(it);
+    },
+    /* The title under the focus in the viewer's language: catalogs give Cinemeta's English name,
+       synopsis and logo, so TMDB's are asked through the local server, once per title (kept on
+       the item; the server keeps them too). A logo in that language takes the English one's place. */
+    heroLocal: function (it) {
+      var self = this;
+      function paint() {
+        var t = it.localText;
+        if (!t || self.heroItem !== it) return;
+        if (t.description) setHeroDesc((it.description = t.description));
+        if (t.name) it.name = t.name;
+        var lg = $('heroLogo'),
+          tt = $('heroTitle');
+        if (t.logo) {
+          lg.src = t.logo;
+          lg.style.display = 'block';
+          tt.style.display = 'none';
+        } else if (tt.style.display !== 'none') {
+          tt.textContent = it.name || '';
+          tt.className = heroTitleClass(it.name);
+        }
+      }
+      if (it.localText) return paint();
+      if (!isImdb(it.id) || /^en/i.test(UI_LANG) || it.localAsked) return;
+      it.localAsked = true;
+      xhrJson(tmdbTextUrl(it.type, it.id, true) + '&logo=1', function (j) {
+        it.localText = (j && j.meta) || null;
+        paint();
+      });
     },
     /* a Collections folder: its own backdrop and title logo when the collection has them (Nuvio's
        order: hero backdrop, then cover, then backdrop), how many lists it holds, OK to explore */

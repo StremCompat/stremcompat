@@ -390,6 +390,33 @@ assert.strictEqual(sameOne.chosen.ext, 'comm1', 'the subtitle chosen lost to ano
 var nextEp = languagePlayer({ tvtitle_tt9: JSON.stringify({ sub: 'pob', subUrl: 'old', subSrc: 'Community' }) });
 nextEp.withSubs(twoPt);
 assert.strictEqual(nextEp.chosen.ext, 'comm1', 'another episode did not keep the addon chosen');
+/* the same addon in another episode stays Brazilian, though "Portuguese" (Portugal) comes first */
+var sameAddonPt = languagePlayer({ tvtitle_tt9: JSON.stringify({ sub: 'por', subUrl: 'old', subSrc: 'OS' }) });
+sameAddonPt.withSubs([{ lang: 'por', name: 'Portuguese', u: 'eu', src: 'OS' }, { lang: 'pob', name: 'Portuguese (Brazil)', u: 'brz', src: 'OS' }]);
+assert.strictEqual(sameAddonPt.chosen.ext, 'brz', 'the addon chosen before gave the subtitle of Portugal to a Brazilian interface');
+/* of the same language, the subtitle made for this release */
+var fits = languagePlayer({ subsLang: 'por' });
+fits.withSubs([{ lang: 'pob', name: 'Portuguese (Brazil)', u: 'other', fit: 1 }, { lang: 'pob', name: 'Portuguese (Brazil)', u: 'same', fit: 8 }]);
+assert.strictEqual(fits.chosen.ext, 'same', 'the subtitle made for this release was not chosen');
+/* a subtitle that comes empty gives its place to the next one of the same variant */
+(function () {
+  var asked = [];
+  var ctx = {
+    ID: 'tt9', TYPE: '', VID: '', URL: '', localStorage: memoryStorage({ subsLang: 'por' }), HAS_MEDIA_TOOLS: true,
+    v: { addEventListener: function () {}, textTracks: [], currentTime: 0, audioTracks: [] },
+    document: { getElementById: element, createElement: element },
+    xhr: function (url, cb) { asked.push(url); cb(/u=broken/.test(url) ? { cues: [] } : { cues: [{ s: 1, e: 2, t: 'Oi' }] }); },
+    showToast: function () {}, subEl: element('sub'), P: { subtitles: '' }, window: {}, UI_LANG: 'pt-BR',
+    defaultMediaLanguage: function () { return 'por'; }, releaseSubHold: function () {}
+  };
+  vm.runInNewContext(src('player/subtitles.js') + ';this.withSubs=function(l){extSubs=l;autoSub()};this.cur=function(){return curSub};', ctx);
+  ctx.withSubs([
+    { lang: 'pob', name: 'Portuguese (Brazil)', u: 'broken', fit: 5 },
+    { lang: 'por', name: 'Portuguese', u: 'portugal' },
+    { lang: 'pob', name: 'Portuguese (Brazil)', u: 'works', fit: 1 }
+  ]);
+  assert.strictEqual(ctx.cur(), 'ext:works', 'an empty subtitle was not replaced by the next one of its variant');
+})();
 assert.strictEqual(audioChoice({ defaultAudioTrack: 'rum' }, [{ language: 'en', enabled: true }, { language: 'ron' }])[1], true, 'ron was not Romanian');
 var noBackup = languagePlayer({ subsLang: 'jpn' });
 noBackup.withSubs(subs);

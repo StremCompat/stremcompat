@@ -259,17 +259,35 @@ function subtitleText(buf, lang) {
 
 /* A streaming server on another computer converts any format, so it is asked first; the file
    itself is read when there is none, or when it did not answer. */
+/* the subtitles read lately, kept: going back to an episode or choosing a subtitle again does
+   not download it again */
+var CUES_KEPT = 8;
+var keptCues = {},
+  keptOrder = [];
+function keepCues(key, cues) {
+  if (!cues.length) return;
+  if (!keptCues[key]) keptOrder.push(key);
+  keptCues[key] = cues;
+  while (keptOrder.length > CUES_KEPT) delete keptCues[keptOrder.shift()];
+}
+
 function subtitleCues(u, cb, lang) {
   if (!/^https?:\/\//i.test(u)) return cb([]);
+  var key = u + '|' + (lang || '');
+  if (keptCues[key]) return cb(keptCues[key]);
+  function done(cues) {
+    keepCues(key, cues);
+    cb(cues);
+  }
   function readFile() {
     fetchUrl(u, function (buf) {
-      cb(buf ? parseCues(subtitleText(buf, lang)) : []);
+      done(buf ? parseCues(subtitleText(buf, lang)) : []);
     });
   }
   if (!remoteAddress()) return readFile();
   fetchUrl(remoteAddress() + '/subtitles.vtt?from=' + encodeURIComponent(u), function (buf) {
     var cues = buf ? parseSrt(buf.toString('utf8')) : [];
-    if (cues.length) cb(cues);
+    if (cues.length) done(cues);
     else readFile();
   });
 }

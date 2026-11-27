@@ -14,6 +14,62 @@ function typeLabel(t) {
   value = value.replace(/[_-]+/g, ' ');
   return value ? value.charAt(0).toUpperCase() + value.slice(1) : tx('other');
 }
+/* Genres and catalog names as Cinemeta and TMDB's addons give them, in English, shown in the
+   interface's language; the addons are still asked with their own words. Others stay as given. */
+var GENRE_KEYS = {
+  action: 'genreAction',
+  adventure: 'genreAdventure',
+  animation: 'genreAnimation',
+  biography: 'genreBiography',
+  comedy: 'genreComedy',
+  crime: 'genreCrime',
+  documentary: 'genreDocumentary',
+  drama: 'genreDrama',
+  family: 'genreFamily',
+  fantasy: 'genreFantasy',
+  history: 'genreHistory',
+  horror: 'genreHorror',
+  mystery: 'genreMystery',
+  romance: 'genreRomance',
+  scifi: 'genreSciFi',
+  sciencefiction: 'genreSciFi',
+  sport: 'genreSport',
+  thriller: 'genreThriller',
+  war: 'genreWar',
+  western: 'genreWestern',
+  realitytv: 'genreRealityTv',
+  reality: 'genreRealityTv',
+  talkshow: 'genreTalkShow',
+  talk: 'genreTalkShow',
+  gameshow: 'genreGameShow',
+  music: 'genreMusic',
+  news: 'genreNews',
+  kids: 'genreKids',
+  soap: 'genreSoap',
+  tvmovie: 'genreTvMovie',
+  actionadventure: 'genreActionAdventure',
+  scififantasy: 'genreSciFiFantasy',
+  warpolitics: 'genreWarPolitics'
+};
+var CATALOG_KEYS = { popular: 'catPopular', new: 'catNew', featured: 'catFeatured' };
+function wordKey(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
+}
+function genreName(genre) {
+  var key = GENRE_KEYS[wordKey(genre)];
+  return key ? tx(key) : String(genre || '');
+}
+function genreNames(genres) {
+  var out = [];
+  for (var i = 0; genres && i < genres.length; i++) out.push(genreName(genres[i]));
+  return out;
+}
+function catalogName(name) {
+  var key = CATALOG_KEYS[wordKey(name)];
+  return key ? tx(key) : String(name || '');
+}
 function discoverCatalogInfo(cat) {
   var ex = (cat && cat.extra) || [],
     blocked = false,
@@ -123,8 +179,8 @@ function folderSources(folder) {
     if (/^(none|null|undefined)$/i.test(genre)) genre = '';
     out.push({
       title:
-        (cat.name || folder.title || '') +
-        (genre ? ' · ' + genre : '') +
+        (catalogName(cat.name) || folder.title || '') +
+        (genre ? ' · ' + genreName(genre) : '') +
         (showType ? ' · ' + typeLabel(cat.type) : ''),
       base: addonBase(addon),
       type: cat.type,
@@ -239,7 +295,7 @@ function boardCatalogs() {
       if (cat.extraRequired && cat.extraRequired.length) req = true;
       if (req) continue; /* search/genre-required catalogs are not board rows (og rule) */
       out.push({
-        title: (cat.name ? cat.name + ' · ' : '') + typeLabel(cat.type),
+        title: (cat.name ? catalogName(cat.name) + ' · ' : '') + typeLabel(cat.type),
         type: cat.type,
         url: base + '/catalog/' + cat.type + '/' + encodeURIComponent(cat.id) + '.json' + addonQuery(a[i]),
         key: catalogCacheKey(a[i], cat),
@@ -400,7 +456,7 @@ function discoverCatalogs(type) {
       if (seen[key]) continue;
       seen[key] = true;
       out.push({
-        label: cat.name || man.name || String(cat.id),
+        label: catalogName(cat.name) || man.name || String(cat.id),
         type: type,
         id: String(cat.id),
         base: base,
@@ -446,7 +502,8 @@ function discoverGenres(cat) {
     values = cat && cat.genres && cat.genres.length ? cat.genres : null;
   if (!cat || !cat.genreRequired) out.push({ value: '', label: tx('allGenres') });
   if (values) {
-    for (var i = 0; i < values.length; i++) out.push({ value: String(values[i]), label: String(values[i]) });
+    for (var i = 0; i < values.length; i++)
+      out.push({ value: String(values[i]), label: genreName(values[i]) });
   } else if (cat && (cat.genreRequired || cat.base === CIN))
     for (var n = 0; n < DGEN.length; n++) out.push({ value: DGEN[n][0], label: tx(DGEN[n][1]) });
   return out;

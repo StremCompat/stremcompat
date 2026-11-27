@@ -105,7 +105,9 @@ var detail = {
     /* the same info line as the Home hero, followed by the genres */
     $('dMeta').innerHTML =
       heroMetaHtml(m) +
-      (m.genres && m.genres.length ? '<span>' + esc(m.genres.slice(0, 3).join(' · ')) + '</span>' : '');
+      (m.genres && m.genres.length
+        ? '<span>' + esc(genreNames(m.genres.slice(0, 3)).join(' · ')) + '</span>'
+        : '');
     descPages.show(m.description || '');
     setBg(m.background || bgOf({ id: this.id, poster: m.poster }));
   },

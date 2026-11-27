@@ -780,6 +780,34 @@ var UI_TEXT = {
     genreSciFi: 'Sci-Fi',
     genreDrama: 'Drama',
     genreHorror: 'Horror',
+    genreAdventure: 'Adventure',
+    genreAnimation: 'Animation',
+    genreBiography: 'Biography',
+    genreCrime: 'Crime',
+    genreDocumentary: 'Documentary',
+    genreFamily: 'Family',
+    genreFantasy: 'Fantasy',
+    genreHistory: 'History',
+    genreMystery: 'Mystery',
+    genreRomance: 'Romance',
+    genreSport: 'Sport',
+    genreThriller: 'Thriller',
+    genreWar: 'War',
+    genreWestern: 'Western',
+    genreRealityTv: 'Reality TV',
+    genreTalkShow: 'Talk show',
+    genreGameShow: 'Game show',
+    genreMusic: 'Music',
+    genreNews: 'News',
+    genreKids: 'Kids',
+    genreSoap: 'Soap',
+    genreTvMovie: 'TV movie',
+    genreActionAdventure: 'Action & Adventure',
+    genreSciFiFantasy: 'Sci-Fi & Fantasy',
+    genreWarPolitics: 'War & Politics',
+    catPopular: 'Popular',
+    catNew: 'New',
+    catFeatured: 'Featured',
     player: {
       paused: 'Paused',
       nextEpisode: 'Next episode',
@@ -1385,6 +1413,34 @@ var UI_TEXT = {
     genreSciFi: 'Ficção científica',
     genreDrama: 'Drama',
     genreHorror: 'Terror',
+    genreAdventure: 'Aventura',
+    genreAnimation: 'Animação',
+    genreBiography: 'Biografia',
+    genreCrime: 'Crime',
+    genreDocumentary: 'Documentário',
+    genreFamily: 'Família',
+    genreFantasy: 'Fantasia',
+    genreHistory: 'História',
+    genreMystery: 'Mistério',
+    genreRomance: 'Romance',
+    genreSport: 'Esporte',
+    genreThriller: 'Suspense',
+    genreWar: 'Guerra',
+    genreWestern: 'Faroeste',
+    genreRealityTv: 'Reality show',
+    genreTalkShow: 'Talk show',
+    genreGameShow: 'Game show',
+    genreMusic: 'Música',
+    genreNews: 'Notícias',
+    genreKids: 'Infantil',
+    genreSoap: 'Novela',
+    genreTvMovie: 'Filme para TV',
+    genreActionAdventure: 'Ação e aventura',
+    genreSciFiFantasy: 'Ficção científica e fantasia',
+    genreWarPolitics: 'Guerra e política',
+    catPopular: 'Populares',
+    catNew: 'Novidades',
+    catFeatured: 'Em destaque',
     player: {
       paused: 'Pausado',
       nextEpisode: 'Próximo episódio',
@@ -2733,12 +2789,13 @@ function subRank(s) {
   if (s.kind === 'sdh' || /\bsdh\b|hearing/.test(n)) return 1;
   return 0;
 }
-/* the wanted variant (Brazilian Portuguese for Brazil) first, then the fullest subtitle */
+/* the wanted variant (Brazilian Portuguese for Brazil) first, then the fullest subtitle, then the
+   one made for this video's release (fit, from the local server), which is the one in sync */
 function bestOfLanguage(list, lang) {
   var best = null,
     want = wantedVariant(lang);
   function score(s) {
-    return (subVariantKey(s.lang, s.name) === want ? 0 : 10) + subRank(s);
+    return (subVariantKey(s.lang, s.name) === want ? 0 : 1000) + subRank(s) * 100 - Math.min(99, s.fit || 0);
   }
   for (var i = 0; list && i < list.length; i++) {
     var s = list[i];
@@ -2753,11 +2810,13 @@ function subOfLanguage(lang) {
 /* The subtitle chosen for this title: the same one in this episode, or the same addon's in
    that language in another. */
 function chosenSub() {
-  var i;
+  var i,
+    sameSource = [];
   for (i = 0; WANT_SUB_URL && i < extSubs.length; i++) if (extSubs[i].u === WANT_SUB_URL) return extSubs[i];
+  /* the best of that addon's, so Brazilian Portuguese stays Brazilian ("Portuguese" comes first in the list) */
   for (i = 0; WANT_SUB_SRC && i < extSubs.length; i++)
-    if (extSubs[i].src === WANT_SUB_SRC && sameLanguage(extSubs[i].lang, WANTSUB)) return extSubs[i];
-  return null;
+    if (extSubs[i].src === WANT_SUB_SRC) sameSource.push(extSubs[i]);
+  return bestOfLanguage(sameSource, WANTSUB);
 }
 function autoSub() {
   if (autoSubDone || curSub !== 'off' || !WANTSUB || WANT_EMB) return;
@@ -2882,8 +2941,29 @@ function setExtSub(u) {
   xhr('/sub?u=' + encodeURIComponent(u) + '&lang=' + encodeURIComponent(lang), function (j) {
     if (curSub !== 'ext:' + u) return;
     cues = (j && j.cues) || [];
+    if (!cues.length && nextExtSub(u)) return;
     releaseSubHold();
   });
+}
+/* A subtitle that did not download or came empty: the next best of the same language and variant
+   takes its place, without opening the menu. */
+var failedSubs = {};
+function nextExtSub(u) {
+  failedSubs[u] = true;
+  var failed = null,
+    others = [],
+    i;
+  for (i = 0; i < extSubs.length; i++) if (extSubs[i].u === u) failed = extSubs[i];
+  if (!failed) return false;
+  var variant = subVariantKey(failed.lang, failed.name);
+  for (i = 0; i < extSubs.length; i++)
+    if (!failedSubs[extSubs[i].u] && subVariantKey(extSubs[i].lang, extSubs[i].name) === variant)
+      others.push(extSubs[i]);
+  var next = bestOfLanguage(others, failed.lang);
+  if (!next) return false;
+  setExtSub(next.u);
+  showToast(P.subtitles + ': ' + next.name);
+  return true;
 }
 // embedded: the TV never exposes MKV sub cues to JS (textTracks empty), so the server
 // demuxes them with ONE sequential ffmpeg read (~9x realtime) and we poll for new cues

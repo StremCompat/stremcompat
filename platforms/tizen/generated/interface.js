@@ -823,6 +823,34 @@ var UI_TEXT = {
     genreSciFi: 'Sci-Fi',
     genreDrama: 'Drama',
     genreHorror: 'Horror',
+    genreAdventure: 'Adventure',
+    genreAnimation: 'Animation',
+    genreBiography: 'Biography',
+    genreCrime: 'Crime',
+    genreDocumentary: 'Documentary',
+    genreFamily: 'Family',
+    genreFantasy: 'Fantasy',
+    genreHistory: 'History',
+    genreMystery: 'Mystery',
+    genreRomance: 'Romance',
+    genreSport: 'Sport',
+    genreThriller: 'Thriller',
+    genreWar: 'War',
+    genreWestern: 'Western',
+    genreRealityTv: 'Reality TV',
+    genreTalkShow: 'Talk show',
+    genreGameShow: 'Game show',
+    genreMusic: 'Music',
+    genreNews: 'News',
+    genreKids: 'Kids',
+    genreSoap: 'Soap',
+    genreTvMovie: 'TV movie',
+    genreActionAdventure: 'Action & Adventure',
+    genreSciFiFantasy: 'Sci-Fi & Fantasy',
+    genreWarPolitics: 'War & Politics',
+    catPopular: 'Popular',
+    catNew: 'New',
+    catFeatured: 'Featured',
     player: {
       paused: 'Paused',
       nextEpisode: 'Next episode',
@@ -1428,6 +1456,34 @@ var UI_TEXT = {
     genreSciFi: 'Ficção científica',
     genreDrama: 'Drama',
     genreHorror: 'Terror',
+    genreAdventure: 'Aventura',
+    genreAnimation: 'Animação',
+    genreBiography: 'Biografia',
+    genreCrime: 'Crime',
+    genreDocumentary: 'Documentário',
+    genreFamily: 'Família',
+    genreFantasy: 'Fantasia',
+    genreHistory: 'História',
+    genreMystery: 'Mistério',
+    genreRomance: 'Romance',
+    genreSport: 'Esporte',
+    genreThriller: 'Suspense',
+    genreWar: 'Guerra',
+    genreWestern: 'Faroeste',
+    genreRealityTv: 'Reality show',
+    genreTalkShow: 'Talk show',
+    genreGameShow: 'Game show',
+    genreMusic: 'Música',
+    genreNews: 'Notícias',
+    genreKids: 'Infantil',
+    genreSoap: 'Novela',
+    genreTvMovie: 'Filme para TV',
+    genreActionAdventure: 'Ação e aventura',
+    genreSciFiFantasy: 'Ficção científica e fantasia',
+    genreWarPolitics: 'Guerra e política',
+    catPopular: 'Populares',
+    catNew: 'Novidades',
+    catFeatured: 'Em destaque',
     player: {
       paused: 'Pausado',
       nextEpisode: 'Próximo episódio',
@@ -2881,6 +2937,62 @@ function typeLabel(t) {
   value = value.replace(/[_-]+/g, ' ');
   return value ? value.charAt(0).toUpperCase() + value.slice(1) : tx('other');
 }
+/* Genres and catalog names as Cinemeta and TMDB's addons give them, in English, shown in the
+   interface's language; the addons are still asked with their own words. Others stay as given. */
+var GENRE_KEYS = {
+  action: 'genreAction',
+  adventure: 'genreAdventure',
+  animation: 'genreAnimation',
+  biography: 'genreBiography',
+  comedy: 'genreComedy',
+  crime: 'genreCrime',
+  documentary: 'genreDocumentary',
+  drama: 'genreDrama',
+  family: 'genreFamily',
+  fantasy: 'genreFantasy',
+  history: 'genreHistory',
+  horror: 'genreHorror',
+  mystery: 'genreMystery',
+  romance: 'genreRomance',
+  scifi: 'genreSciFi',
+  sciencefiction: 'genreSciFi',
+  sport: 'genreSport',
+  thriller: 'genreThriller',
+  war: 'genreWar',
+  western: 'genreWestern',
+  realitytv: 'genreRealityTv',
+  reality: 'genreRealityTv',
+  talkshow: 'genreTalkShow',
+  talk: 'genreTalkShow',
+  gameshow: 'genreGameShow',
+  music: 'genreMusic',
+  news: 'genreNews',
+  kids: 'genreKids',
+  soap: 'genreSoap',
+  tvmovie: 'genreTvMovie',
+  actionadventure: 'genreActionAdventure',
+  scififantasy: 'genreSciFiFantasy',
+  warpolitics: 'genreWarPolitics'
+};
+var CATALOG_KEYS = { popular: 'catPopular', new: 'catNew', featured: 'catFeatured' };
+function wordKey(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
+}
+function genreName(genre) {
+  var key = GENRE_KEYS[wordKey(genre)];
+  return key ? tx(key) : String(genre || '');
+}
+function genreNames(genres) {
+  var out = [];
+  for (var i = 0; genres && i < genres.length; i++) out.push(genreName(genres[i]));
+  return out;
+}
+function catalogName(name) {
+  var key = CATALOG_KEYS[wordKey(name)];
+  return key ? tx(key) : String(name || '');
+}
 function discoverCatalogInfo(cat) {
   var ex = (cat && cat.extra) || [],
     blocked = false,
@@ -2990,8 +3102,8 @@ function folderSources(folder) {
     if (/^(none|null|undefined)$/i.test(genre)) genre = '';
     out.push({
       title:
-        (cat.name || folder.title || '') +
-        (genre ? ' · ' + genre : '') +
+        (catalogName(cat.name) || folder.title || '') +
+        (genre ? ' · ' + genreName(genre) : '') +
         (showType ? ' · ' + typeLabel(cat.type) : ''),
       base: addonBase(addon),
       type: cat.type,
@@ -3106,7 +3218,7 @@ function boardCatalogs() {
       if (cat.extraRequired && cat.extraRequired.length) req = true;
       if (req) continue; /* search/genre-required catalogs are not board rows (og rule) */
       out.push({
-        title: (cat.name ? cat.name + ' · ' : '') + typeLabel(cat.type),
+        title: (cat.name ? catalogName(cat.name) + ' · ' : '') + typeLabel(cat.type),
         type: cat.type,
         url: base + '/catalog/' + cat.type + '/' + encodeURIComponent(cat.id) + '.json' + addonQuery(a[i]),
         key: catalogCacheKey(a[i], cat),
@@ -3267,7 +3379,7 @@ function discoverCatalogs(type) {
       if (seen[key]) continue;
       seen[key] = true;
       out.push({
-        label: cat.name || man.name || String(cat.id),
+        label: catalogName(cat.name) || man.name || String(cat.id),
         type: type,
         id: String(cat.id),
         base: base,
@@ -3313,7 +3425,8 @@ function discoverGenres(cat) {
     values = cat && cat.genres && cat.genres.length ? cat.genres : null;
   if (!cat || !cat.genreRequired) out.push({ value: '', label: tx('allGenres') });
   if (values) {
-    for (var i = 0; i < values.length; i++) out.push({ value: String(values[i]), label: String(values[i]) });
+    for (var i = 0; i < values.length; i++)
+      out.push({ value: String(values[i]), label: genreName(values[i]) });
   } else if (cat && (cat.genreRequired || cat.base === CIN))
     for (var n = 0; n < DGEN.length; n++) out.push({ value: DGEN[n][0], label: tx(DGEN[n][1]) });
   return out;
@@ -4455,7 +4568,7 @@ function localMetaBase(type, id) {
   return '';
 }
 /* Cinemeta keeps the structure (ids, episodes, ratings, genres for its own catalogs); the name,
-   the synopsis and the episode titles and summaries come from that addon */
+   the synopsis and the episode titles and summaries come from that addon, then from TMDB */
 function overlayLocalText(meta, local) {
   if (!meta || !local) return;
   if (local.name) meta.name = local.name;
@@ -4478,6 +4591,22 @@ function overlayLocalText(meta, local) {
   }
 }
 window.__SC_OVERLAY_LOCAL__ = overlayLocalText;
+/* the details kept on the TV are used at once only when read in the interface's language */
+var META_TEXT_MARK = UI_LANG + ':2';
+/* how long the details wait for the episodes in the viewer's language once the rest is in;
+   episodes that come later are written into the details already shown */
+var LOCAL_EPISODES_WAIT_MS = 2500;
+function tmdbTextUrl(type, id, brief) {
+  return (
+    '/tmdb-text?type=' +
+    encodeURIComponent(type) +
+    '&id=' +
+    encodeURIComponent(id) +
+    '&lang=' +
+    encodeURIComponent(UI_LANG) +
+    (brief ? '&brief=1' : '')
+  );
+}
 function getMeta(type, id, cb) {
   var k = type + '_' + id;
   if (metaMem[k]) {
@@ -4485,7 +4614,7 @@ function getMeta(type, id, cb) {
     return;
   }
   var ls = lsJson('beta_meta_' + k);
-  var fresh = ls && ls.t && Date.now() - ls.t < 43200000 && ls.meta;
+  var fresh = ls && ls.t && ls.l === META_TEXT_MARK && Date.now() - ls.t < 43200000 && ls.meta;
   if (fresh) {
     putMetaMem(k, ls.meta);
     cb(ls.meta);
@@ -4495,39 +4624,68 @@ function getMeta(type, id, cb) {
     cb(null);
     return;
   }
-  /* The text in the viewer's language is asked at the same time, and waited for up to 5 s: from a
-     metadata addon in that language when one is installed, otherwise from TMDB through the local
-     server (server/tmdb.js), which answers the same way; English needs neither. */
-  var localBase = isImdb(id) ? localMetaBase(type, id) : '',
-    local = localBase
-      ? localBase +
+  /* The text in the viewer's language is asked at the same time. TMDB through the local server
+     (server/tmdb.js) comes first, as in Nuvio: a metadata addon on the account often answers in
+     English. Its name and synopsis come in one quick ask and are waited for up to 5 s; a series'
+     episodes take longer and are not waited for long. A metadata addon besides Cinemeta fills
+     what TMDB does not have. English needs none of it. */
+  var asks = [],
+    m = null,
+    kept = false,
+    episodesTimer = null;
+  function ask(u, tmo, late) {
+    var a = { meta: null, done: false, late: !!late };
+    asks.push(a);
+    xhrJson(
+      u,
+      function (j) {
+        a.meta = j && j.meta;
+        a.done = true;
+        if (kept && a.meta) {
+          overlayLocalText(m, a.meta);
+          lsSet('beta_meta_' + k, { t: Date.now(), l: META_TEXT_MARK, meta: m });
+        } else settle();
+      },
+      tmo
+    );
+  }
+  var localBase = isImdb(id) ? localMetaBase(type, id) : '';
+  if (localBase)
+    ask(
+      localBase +
         '/meta/' +
         type +
         '/' +
         encodeURIComponent(id) +
         '.json' +
-        addonQueryFor(addons(), localBase)
-      : isImdb(id) && !/^en/i.test(UI_LANG)
-        ? '/tmdb-text?type=' +
-          encodeURIComponent(type) +
-          '&id=' +
-          encodeURIComponent(id) +
-          '&lang=' +
-          encodeURIComponent(UI_LANG)
-        : '',
-    localMeta = null,
-    localDone = !local,
-    whenLocal = null;
-  if (local)
-    xhrJson(
-      local,
-      function (j) {
-        localMeta = j && j.meta;
-        localDone = true;
-        if (whenLocal) whenLocal();
-      },
+        addonQueryFor(addons(), localBase),
       LOCAL_META_TIMEOUT_MS
     );
+  if (isImdb(id) && !/^en/i.test(UI_LANG)) {
+    ask(tmdbTextUrl(type, id, true), LOCAL_META_TIMEOUT_MS);
+    if (type === 'series') ask(tmdbTextUrl(type, id, false), 15000, true);
+  }
+  /* the addon's text first, TMDB's over it */
+  function keep() {
+    kept = true;
+    if (episodesTimer) clearTimeout(episodesTimer);
+    for (var i = 0; i < asks.length; i++) overlayLocalText(m, asks[i].meta);
+    putMetaMem(k, m);
+    lsSet('beta_meta_' + k, { t: Date.now(), l: META_TEXT_MARK, meta: m });
+    capMetaCache(k);
+    if (!fresh) cb(m);
+  }
+  function settle() {
+    if (!m || kept) return;
+    var waitingLate = false;
+    for (var i = 0; i < asks.length; i++) {
+      if (asks[i].done) continue;
+      if (!asks[i].late) return;
+      waitingLate = true;
+    }
+    if (!waitingLate) return keep();
+    if (!episodesTimer) episodesTimer = setTimeout(keep, LOCAL_EPISODES_WAIT_MS);
+  }
   var bi = 0;
   function tryNext() {
     if (bi >= bases.length) {
@@ -4538,21 +4696,9 @@ function getMeta(type, id, cb) {
     xhrJson(
       b + '/meta/' + type + '/' + encodeURIComponent(id) + '.json' + addonQueryFor(addons(), b),
       function (j) {
-        var m = j && j.meta;
-        if (!m) {
-          tryNext();
-          return;
-        }
-        function keep() {
-          whenLocal = null;
-          overlayLocalText(m, localMeta);
-          putMetaMem(k, m);
-          lsSet('beta_meta_' + k, { t: Date.now(), meta: m });
-          capMetaCache(k);
-          if (!fresh) cb(m);
-        }
-        if (localDone) keep();
-        else whenLocal = keep;
+        if (!(j && j.meta)) return tryNext();
+        m = j.meta;
+        settle();
       }
     );
   }
@@ -4652,6 +4798,7 @@ function updateLogoBg() {
 function screenFocus() {
   if (SCR === 'search') return { zone: search.zone, rowIdx: search.rowIdx };
   if (SCR === 'sim') return { idx: similar.idx };
+  if (SCR === 'disc') return { zone: disc.zone, idx: disc.idx, filterIdx: disc.filterIdx };
   if (SCR === 'detail' && detail.type === 'series') {
     var ep = detail.currentEpisode();
     return ep ? { vid: ep.id } : null;
@@ -4684,7 +4831,7 @@ function goScr(name, params, noStack) {
     detail.enter(params);
   } else if (name === 'disc') {
     showScr('disc');
-    disc.enter();
+    disc.enter(params);
   } else if (name === 'search') {
     showScr('search');
     search.enter(params);
@@ -4936,7 +5083,7 @@ var topNav = {
 };
 /* Text longer than its box (a title's synopsis, an episode's, the Home hero's), shown a page of whole
    lines at a time: each page stays as long as it takes to read it, then the next one slides in, and
-   the last one stays. The rolling it replaces looped for ever, cut lines in half, jumped back to the
+   after the last one the text goes back to its start and is read again. The rolling it replaces looped for ever, cut lines in half, jumped back to the
    top and started over on every key, which made long synopses impossible to read. */
 var PAGE_WORDS_PER_SECOND = 3.5,
   PAGE_MIN_MS = 4000;
@@ -4997,10 +5144,11 @@ TextPages.prototype.turn = function () {
     perLine = this.text.split(/\s+/).length / Math.max(1, total),
     at = 0;
   if (!last) return this.stop();
+  /* the last page stays as long as the others, then the first one comes back */
   function next() {
-    at = Math.min(at + page, last);
+    at = at < last ? Math.min(at + page, last) : 0;
     span.style.webkitTransform = span.style.transform = 'translateY(-' + at + 'px)';
-    self.t = at < last ? setTimeout(next, pageMs(lines * perLine)) : null;
+    self.t = setTimeout(next, pageMs(lines * perLine));
   }
   next();
 };
@@ -5029,7 +5177,7 @@ function heroMetaHtml(m) {
 window.__SC_HERO_META__ = heroMetaHtml;
 /* Action • Crime • Drama, shown with the featured titles */
 function heroGenres(genres) {
-  return (genres || []).slice(0, 3).join('  •  ');
+  return genreNames((genres || []).slice(0, 3)).join('  •  ');
 }
 /* a title in progress starts with where the viewer stopped */
 function heroMetaOf(it) {
@@ -5201,14 +5349,15 @@ function makeBoard(loader) {
         var lu = 'https://images.metahub.space/logo/medium/' + it.id + '/img';
         var im = new Image();
         im.onload = function () {
-          if (self.heroItem === it) {
+          /* not over the logo in the viewer's language (heroLocal) */
+          if (self.heroItem === it && !(it.localText && it.localText.logo)) {
             lg.src = lu;
             lg.style.display = 'block';
             tt.style.display = 'none';
           }
         };
         im.onerror = function () {
-          if (self.heroItem === it) {
+          if (self.heroItem === it && !(it.localText && it.localText.logo)) {
             tt.textContent = it.name || '';
             tt.className = heroTitleClass(it.name);
             tt.style.display = '';
@@ -5242,6 +5391,36 @@ function makeBoard(loader) {
           }
         });
       }
+      this.heroLocal(it);
+    },
+    /* The title under the focus in the viewer's language: catalogs give Cinemeta's English name,
+       synopsis and logo, so TMDB's are asked through the local server, once per title (kept on
+       the item; the server keeps them too). A logo in that language takes the English one's place. */
+    heroLocal: function (it) {
+      var self = this;
+      function paint() {
+        var t = it.localText;
+        if (!t || self.heroItem !== it) return;
+        if (t.description) setHeroDesc((it.description = t.description));
+        if (t.name) it.name = t.name;
+        var lg = $('heroLogo'),
+          tt = $('heroTitle');
+        if (t.logo) {
+          lg.src = t.logo;
+          lg.style.display = 'block';
+          tt.style.display = 'none';
+        } else if (tt.style.display !== 'none') {
+          tt.textContent = it.name || '';
+          tt.className = heroTitleClass(it.name);
+        }
+      }
+      if (it.localText) return paint();
+      if (!isImdb(it.id) || /^en/i.test(UI_LANG) || it.localAsked) return;
+      it.localAsked = true;
+      xhrJson(tmdbTextUrl(it.type, it.id, true) + '&logo=1', function (j) {
+        it.localText = (j && j.meta) || null;
+        paint();
+      });
     },
     /* a Collections folder: its own backdrop and title logo when the collection has them (Nuvio's
        order: hero backdrop, then cover, then backdrop), how many lists it holds, OK to explore */
@@ -5354,11 +5533,15 @@ var disc = {
   skip: 0,
   request: null,
   cacheKey: '',
-  enter: function () {
+  /* back from a title: the focus where it was, on the grid as it was left (the filters at the top
+     with the grid scrolled to the focus showed grey cards until a key went down) */
+  enter: function (p) {
     unloadBoard(home);
     unloadBoard(lib);
-    this.zone = 'filters';
-    this.filterIdx = 0;
+    var back = !!(p && p.restored && this.built);
+    this.zone = back && p.zone === 'grid' && this.items.length ? 'grid' : 'filters';
+    this.filterIdx = back ? p.filterIdx || 0 : 0;
+    if (back && typeof p.idx === 'number') this.idx = Math.min(p.idx, Math.max(0, this.items.length - 1));
     this.filterOpen = false;
     this.refreshChoices();
     this.renderFilters();
@@ -7958,7 +8141,9 @@ var detail = {
     /* the same info line as the Home hero, followed by the genres */
     $('dMeta').innerHTML =
       heroMetaHtml(m) +
-      (m.genres && m.genres.length ? '<span>' + esc(m.genres.slice(0, 3).join(' · ')) + '</span>' : '');
+      (m.genres && m.genres.length
+        ? '<span>' + esc(genreNames(m.genres.slice(0, 3)).join(' · ')) + '</span>'
+        : '');
     descPages.show(m.description || '');
     setBg(m.background || bgOf({ id: this.id, poster: m.poster }));
   },

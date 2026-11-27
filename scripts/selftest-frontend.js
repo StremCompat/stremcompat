@@ -245,7 +245,7 @@ var firstRun = run(emptyStorage(), 'scrLogin', null, 'en-US');
   assert.strictEqual(els.dMeta.innerHTML, 'meta:2014', 'the line of facts the card knew was not shown');
   assert.strictEqual(ctx.bg, 'https://x/bg.jpg', 'the picture the card knew was not put behind');
 })();
-/* a long synopsis turns a page of whole lines at a time and stays on its last page (text-pages.js) */
+/* a long synopsis turns a page of whole lines at a time and goes back to its start after the last page (text-pages.js) */
 (function () {
   var timers = [], span = { style: {}, offsetHeight: 300 };
   var el = { id: 'd', style: {}, className: '', textContent: '', scrollHeight: 300, clientHeight: 90, offsetHeight: 90 };
@@ -266,9 +266,11 @@ var firstRun = run(emptyStorage(), 'scrLogin', null, 'en-US');
   timers.shift().f();
   timers.shift().f();
   assert.strictEqual(span.style.transform, 'translateY(-210px)', 'the last page did not end on the last line');
-  assert.strictEqual(timers.length, 0, 'the synopsis went back to the start instead of staying on its last page');
+  assert.strictEqual(timers.length, 1, 'the last page did not wait to go back to the start');
+  timers.shift().f();
+  assert.strictEqual(span.style.transform, 'translateY(-0px)', 'the synopsis did not go back to its start after the last page');
   ctx.pages.show(words);
-  assert.strictEqual(timers.length, 0, 'the same synopsis started over');
+  assert.strictEqual(timers.length, 1, 'the same synopsis started over');
 })();
 /* the remote meter in Diagnostics: the typical and slowest answer, and late frames */
 (function () {
@@ -716,6 +718,16 @@ assert.ok(discoverTypes.some(function (type) { return type.value === 'anime' && 
 run(memoryStorage({ uiLanguage: 'pt-BR' }), 'scrLogin', null, 'pt-BR');
 run(memoryStorage({ uiLanguage: 'unsupported-locale' }), 'scrLogin', null, 'en-US');
 run(emptyStorage(), 'scrLogin', { lgEmail: true, lgPass: true });
+/* genres and Cinemeta's catalog names in the interface's language; others as given (catalogs.js) */
+(function () {
+  var ctx = { tx: function (k) { return { genreSciFi: 'Ficção científica', genreRealityTv: 'Reality show', catPopular: 'Populares' }[k] || k; }, window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'data', 'catalogs.js'), 'utf8'), ctx);
+  assert.strictEqual(ctx.genreName('Sci-Fi'), 'Ficção científica', 'a Cinemeta genre stayed in English');
+  assert.strictEqual(ctx.genreName('Science Fiction'), 'Ficção científica', "a TMDB addon's genre stayed in English");
+  assert.strictEqual(ctx.genreName('Reality-TV'), 'Reality show', 'a genre with a dash stayed in English');
+  assert.strictEqual(ctx.genreName('Isekai'), 'Isekai', 'an unknown genre was changed');
+  assert.strictEqual(ctx.catalogName('Popular'), 'Populares', "Cinemeta's catalog name stayed in English");
+})();
 /* Stremio's profiles: listed with the owner's key, opened with a PIN for a key of their own; a wrong
    PIN or an answer of another shape leaves the account as it was */
 (function stremioProfilesSwitch() {

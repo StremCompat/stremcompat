@@ -75,7 +75,7 @@ function localMetaBase(type, id) {
   return '';
 }
 /* Cinemeta keeps the structure (ids, episodes, ratings, genres for its own catalogs); the name,
-   the synopsis and the episode titles and summaries come from that addon */
+   the synopsis and the episode titles and summaries come from that addon, then from TMDB */
 function overlayLocalText(meta, local) {
   if (!meta || !local) return;
   if (local.name) meta.name = local.name;
@@ -98,6 +98,22 @@ function overlayLocalText(meta, local) {
   }
 }
 window.__SC_OVERLAY_LOCAL__ = overlayLocalText;
+/* the details kept on the TV are used at once only when read in the interface's language */
+var META_TEXT_MARK = UI_LANG + ':2';
+/* how long the details wait for the episodes in the viewer's language once the rest is in;
+   episodes that come later are written into the details already shown */
+var LOCAL_EPISODES_WAIT_MS = 2500;
+function tmdbTextUrl(type, id, brief) {
+  return (
+    '/tmdb-text?type=' +
+    encodeURIComponent(type) +
+    '&id=' +
+    encodeURIComponent(id) +
+    '&lang=' +
+    encodeURIComponent(UI_LANG) +
+    (brief ? '&brief=1' : '')
+  );
+}
 function getMeta(type, id, cb) {
   var k = type + '_' + id;
   if (metaMem[k]) {
@@ -105,7 +121,7 @@ function getMeta(type, id, cb) {
     return;
   }
   var ls = lsJson('beta_meta_' + k);
-  var fresh = ls && ls.t && Date.now() - ls.t < 43200000 && ls.meta;
+  var fresh = ls && ls.t && ls.l === META_TEXT_MARK && Date.now() - ls.t < 43200000 && ls.meta;
   if (fresh) {
     putMetaMem(k, ls.meta);
     cb(ls.meta);
@@ -115,39 +131,68 @@ function getMeta(type, id, cb) {
     cb(null);
     return;
   }
-  /* The text in the viewer's language is asked at the same time, and waited for up to 5 s: from a
-     metadata addon in that language when one is installed, otherwise from TMDB through the local
-     server (server/tmdb.js), which answers the same way; English needs neither. */
-  var localBase = isImdb(id) ? localMetaBase(type, id) : '',
-    local = localBase
-      ? localBase +
+  /* The text in the viewer's language is asked at the same time. TMDB through the local server
+     (server/tmdb.js) comes first, as in Nuvio: a metadata addon on the account often answers in
+     English. Its name and synopsis come in one quick ask and are waited for up to 5 s; a series'
+     episodes take longer and are not waited for long. A metadata addon besides Cinemeta fills
+     what TMDB does not have. English needs none of it. */
+  var asks = [],
+    m = null,
+    kept = false,
+    episodesTimer = null;
+  function ask(u, tmo, late) {
+    var a = { meta: null, done: false, late: !!late };
+    asks.push(a);
+    xhrJson(
+      u,
+      function (j) {
+        a.meta = j && j.meta;
+        a.done = true;
+        if (kept && a.meta) {
+          overlayLocalText(m, a.meta);
+          lsSet('beta_meta_' + k, { t: Date.now(), l: META_TEXT_MARK, meta: m });
+        } else settle();
+      },
+      tmo
+    );
+  }
+  var localBase = isImdb(id) ? localMetaBase(type, id) : '';
+  if (localBase)
+    ask(
+      localBase +
         '/meta/' +
         type +
         '/' +
         encodeURIComponent(id) +
         '.json' +
-        addonQueryFor(addons(), localBase)
-      : isImdb(id) && !/^en/i.test(UI_LANG)
-        ? '/tmdb-text?type=' +
-          encodeURIComponent(type) +
-          '&id=' +
-          encodeURIComponent(id) +
-          '&lang=' +
-          encodeURIComponent(UI_LANG)
-        : '',
-    localMeta = null,
-    localDone = !local,
-    whenLocal = null;
-  if (local)
-    xhrJson(
-      local,
-      function (j) {
-        localMeta = j && j.meta;
-        localDone = true;
-        if (whenLocal) whenLocal();
-      },
+        addonQueryFor(addons(), localBase),
       LOCAL_META_TIMEOUT_MS
     );
+  if (isImdb(id) && !/^en/i.test(UI_LANG)) {
+    ask(tmdbTextUrl(type, id, true), LOCAL_META_TIMEOUT_MS);
+    if (type === 'series') ask(tmdbTextUrl(type, id, false), 15000, true);
+  }
+  /* the addon's text first, TMDB's over it */
+  function keep() {
+    kept = true;
+    if (episodesTimer) clearTimeout(episodesTimer);
+    for (var i = 0; i < asks.length; i++) overlayLocalText(m, asks[i].meta);
+    putMetaMem(k, m);
+    lsSet('beta_meta_' + k, { t: Date.now(), l: META_TEXT_MARK, meta: m });
+    capMetaCache(k);
+    if (!fresh) cb(m);
+  }
+  function settle() {
+    if (!m || kept) return;
+    var waitingLate = false;
+    for (var i = 0; i < asks.length; i++) {
+      if (asks[i].done) continue;
+      if (!asks[i].late) return;
+      waitingLate = true;
+    }
+    if (!waitingLate) return keep();
+    if (!episodesTimer) episodesTimer = setTimeout(keep, LOCAL_EPISODES_WAIT_MS);
+  }
   var bi = 0;
   function tryNext() {
     if (bi >= bases.length) {
@@ -158,21 +203,9 @@ function getMeta(type, id, cb) {
     xhrJson(
       b + '/meta/' + type + '/' + encodeURIComponent(id) + '.json' + addonQueryFor(addons(), b),
       function (j) {
-        var m = j && j.meta;
-        if (!m) {
-          tryNext();
-          return;
-        }
-        function keep() {
-          whenLocal = null;
-          overlayLocalText(m, localMeta);
-          putMetaMem(k, m);
-          lsSet('beta_meta_' + k, { t: Date.now(), meta: m });
-          capMetaCache(k);
-          if (!fresh) cb(m);
-        }
-        if (localDone) keep();
-        else whenLocal = keep;
+        if (!(j && j.meta)) return tryNext();
+        m = j.meta;
+        settle();
       }
     );
   }

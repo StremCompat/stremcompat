@@ -1,6 +1,6 @@
 /* Text longer than its box (a title's synopsis, an episode's, the Home hero's), shown a page of whole
    lines at a time: each page stays as long as it takes to read it, then the next one slides in, and
-   the last one stays. The rolling it replaces looped for ever, cut lines in half, jumped back to the
+   after the last one the text goes back to its start and is read again. The rolling it replaces looped for ever, cut lines in half, jumped back to the
    top and started over on every key, which made long synopses impossible to read. */
 var PAGE_WORDS_PER_SECOND = 3.5,
   PAGE_MIN_MS = 4000;
@@ -61,10 +61,11 @@ TextPages.prototype.turn = function () {
     perLine = this.text.split(/\s+/).length / Math.max(1, total),
     at = 0;
   if (!last) return this.stop();
+  /* the last page stays as long as the others, then the first one comes back */
   function next() {
-    at = Math.min(at + page, last);
+    at = at < last ? Math.min(at + page, last) : 0;
     span.style.webkitTransform = span.style.transform = 'translateY(-' + at + 'px)';
-    self.t = at < last ? setTimeout(next, pageMs(lines * perLine)) : null;
+    self.t = setTimeout(next, pageMs(lines * perLine));
   }
   next();
 };

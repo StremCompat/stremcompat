@@ -297,6 +297,37 @@ async function main() {
       returnByValue: true
     });
     assert.ok(/\bon\b/.test(discEval.result.value), 'See all did not open Discover');
+    /* a title opened from Discover's grid and left: the focus is back on the same card of the grid,
+       not on the filters at the top over a grid of grey cards */
+    await key(40);
+    await key(39);
+    /* a title's OK acts when it is let go (held, it opens the title's menu) */
+    await key(13);
+    await protocol.call('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      windowsVirtualKeyCode: 13,
+      nativeVirtualKeyCode: 13
+    });
+    await delay(600);
+    var openedEval = await protocol.call('Runtime.evaluate', {
+      expression: "document.getElementById('scrDetail').className.split(' ').indexOf('on') >= 0",
+      returnByValue: true
+    });
+    assert.ok(openedEval.result.value, 'a title of Discover did not open');
+    await key(461);
+    await delay(400);
+    var discBackEval = await protocol.call('Runtime.evaluate', {
+      expression:
+        "(function(){var cards=document.querySelectorAll('#discGrid .card'),f=-1;for(var i=0;i<cards.length;i++)if(/\\bf\\b/.test(cards[i].className))f=i;return JSON.stringify({on:/\\bon\\b/.test(document.getElementById('scrDisc').className),focused:f,filters:document.querySelectorAll('#discFilters .f').length});})()",
+      returnByValue: true
+    });
+    var discBack = JSON.parse(discBackEval.result.value);
+    assert.ok(discBack.on, 'leaving a title opened from Discover did not go back to Discover');
+    assert.strictEqual(
+      discBack.focused,
+      1,
+      'back in Discover, the focus was not on the card that was opened'
+    );
     await key(461);
     await delay(300);
     await protocol.call('Input.dispatchKeyEvent', {
@@ -463,7 +494,11 @@ async function main() {
       returnByValue: true
     });
     var playerMenuState = JSON.parse(playerMenu.result.value);
-    assert.strictEqual(playerMenuState.state.mode, 'menu', 'Magic Remote click did not open Audio and subtitles');
+    assert.strictEqual(
+      playerMenuState.state.mode,
+      'menu',
+      'Magic Remote click did not open Audio and subtitles'
+    );
     assert.ok(
       playerMenuState.text.indexOf('Audio:') >= 0 && playerMenuState.text.indexOf('Subtitles:') >= 0,
       'active audio/subtitle labels are missing'

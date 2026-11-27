@@ -24,6 +24,7 @@ var LANGUAGES = {
 };
 /* TMDB gives every season of a series in one answer up to this many */
 var SEASONS_PER_ASK = 20;
+var LOGO_URL = 'https://image.tmdb.org/t/p/w500';
 var CACHE_SIZE = 150;
 var known = {},
   knownOrder = [];
@@ -58,11 +59,27 @@ function episodesOf(answer) {
   return videos;
 }
 
-/* /tmdb-text?type=series&id=tt0903747&lang=pt-BR */
+/* the title's logo with its name in that language, when TMDB has one ('' otherwise: the
+   interface keeps its own) */
+function localLogo(kind, id, language, cb) {
+  var base = language.split('-')[0];
+  ask('/' + kind + '/' + id + '/images?include_image_language=' + base, language, function (images) {
+    var logos = ((images && images.logos) || []).filter(function (l) {
+      return l.iso_639_1 === base && l.file_path;
+    });
+    cb(logos.length ? LOGO_URL + logos[0].file_path : '');
+  });
+}
+
+/* /tmdb-text?type=series&id=tt0903747&lang=pt-BR; with brief=1 only the name and the synopsis
+   (one ask instead of the seasons), and with logo=1 also the logo in that language, for the
+   title under the focus on Home */
 function tmdbText(req, res, q) {
   var language = LANGUAGES[q.lang],
     series = q.type === 'series',
-    key = q.type + '|' + q.id + '|' + language;
+    brief = q.brief === '1',
+    withLogo = brief && q.logo === '1',
+    key = q.type + '|' + q.id + '|' + language + (brief ? '|brief' : '') + (withLogo ? '|logo' : '');
   if (!language || !/^tt\d+$/.test(q.id || '')) return sendJson(res, { meta: null });
   if (known[key]) return sendJson(res, { meta: known[key] });
   /* nothing found is kept too; a TMDB that did not answer is asked again next time */
@@ -74,6 +91,12 @@ function tmdbText(req, res, q) {
     if (!found) return answer(null, false);
     var hit = (found[series ? 'tv_results' : 'movie_results'] || [])[0];
     if (!hit) return answer(null, true);
+    if (brief && !withLogo)
+      return answer({ name: hit.title || hit.name || '', description: hit.overview || '' }, true);
+    if (brief)
+      return localLogo(series ? 'tv' : 'movie', hit.id, language, function (logo) {
+        answer({ name: hit.title || hit.name || '', description: hit.overview || '', logo: logo }, true);
+      });
     if (!series) return answer({ name: hit.title || '', description: hit.overview || '' }, true);
     ask('/tv/' + hit.id, language, function (show) {
       if (!show) return answer(null, false);

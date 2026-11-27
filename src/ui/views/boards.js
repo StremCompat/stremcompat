@@ -34,11 +34,15 @@ var disc = {
   skip: 0,
   request: null,
   cacheKey: '',
-  enter: function () {
+  /* back from a title: the focus where it was, on the grid as it was left (the filters at the top
+     with the grid scrolled to the focus showed grey cards until a key went down) */
+  enter: function (p) {
     unloadBoard(home);
     unloadBoard(lib);
-    this.zone = 'filters';
-    this.filterIdx = 0;
+    var back = !!(p && p.restored && this.built);
+    this.zone = back && p.zone === 'grid' && this.items.length ? 'grid' : 'filters';
+    this.filterIdx = back ? p.filterIdx || 0 : 0;
+    if (back && typeof p.idx === 'number') this.idx = Math.min(p.idx, Math.max(0, this.items.length - 1));
     this.filterOpen = false;
     this.refreshChoices();
     this.renderFilters();
