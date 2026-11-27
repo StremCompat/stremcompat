@@ -4,6 +4,15 @@ What changed in each version, newest first. The full notes of each release are i
 
 ## Unreleased
 
+## 4.7.0
+
+- Titles' and episodes' names and synopses in the interface's language from TMDB, after a metadata addon in that language; TMDB's notice in Settings.
+- Synopses a page of whole lines at a time that stops on its last page; the title page shows its synopsis in full.
+- Stremio profiles: who is watching at start (with the profile's PIN), switched from the side menu; each profile's own key, the owner's kept.
+- Skip credits for films, a button to the scene after the credits (IntroDB, a chapter, or more than 5 s left after them), and the next-episode card never over that scene.
+- Subtitles: UTF-16 and Windows code pages read right, Brazilian and European Portuguese apart, more style choices shared with Settings, sounds and speaker names hidden on request, sync by ear.
+- The skip times of IntroDB and AniSkip reach the player (the local server ignored the request's query).
+
 ## Native 5.3.1
 
 - The Native app opens again on LG and Samsung: Native 5.2.5 to 5.3.0 were built before their version was changed, so they waited for a local server of the version before and stayed on the opening screen. Packaging now refuses a native build of another version.
