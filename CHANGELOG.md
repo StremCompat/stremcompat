@@ -4,6 +4,14 @@ What changed in each version, newest first. The full notes of each release are i
 
 ## Unreleased
 
+## 4.8.0
+
+- TMDB's text in the interface's language before a metadata addon's (which often answers in English); a series' name and synopsis in one quick ask, its episodes not waited for long; the details kept on the TV marked with their language.
+- The focused title's name, synopsis and logo in the interface's language on Home, Discover and Library; genres and Cinemeta's catalog names translated.
+- Subtitles: the one made for the video's release first; the same addon's Brazilian Portuguese kept in the next episodes; the next one of the same language when one comes empty; the subtitles read lately kept by the local server.
+- Discover keeps its focus when a title opened from it is left (the filters were focused over grey cards).
+- Long synopses go back to their start after the last page.
+
 ## 4.7.0
 
 - Titles' and episodes' names and synopses in the interface's language from TMDB, after a metadata addon in that language; TMDB's notice in Settings.
