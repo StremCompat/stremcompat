@@ -180,6 +180,8 @@
   "profileNameNeeded": "请为个人资料取个名字",
   "profileNotSaved": "无法在 Nuvio 上保存个人资料",
   "profilesHint": "OK 选择 · 下键编辑个人资料",
+  "profilesHintStremio": "OK 选择 · 在手机或网页上的 Stremio 中管理个人资料",
+  "addonsProfileLocked": "此个人资料不能更改插件，账户所有者可以在 Stremio 中允许",
   "profileEditHint": "在名称上按 OK 打开键盘 · 返回键返回",
   "hideNewEpisodes": "从关注剧集的更新中隐藏",
   "newEpisodesHidden": "这部剧集将不再出现在关注剧集的更新中",

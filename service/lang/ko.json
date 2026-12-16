@@ -180,6 +180,8 @@
   "profileNameNeeded": "프로필 이름을 입력하세요",
   "profileNotSaved": "Nuvio에 프로필을 저장할 수 없습니다",
   "profilesHint": "OK로 선택 · 아래로 프로필 편집",
+  "profilesHintStremio": "OK로 선택 · 프로필은 휴대폰이나 웹의 Stremio에서 관리합니다",
+  "addonsProfileLocked": "이 프로필은 애드온을 바꿀 수 없습니다. 계정 소유자가 Stremio에서 허용할 수 있습니다",
   "profileEditHint": "이름에서 OK를 누르면 키보드가 열립니다 · 뒤로를 누르면 돌아갑니다",
   "hideNewEpisodes": "팔로우한 시리즈의 에피소드에서 숨기기",
   "newEpisodesHidden": "이 시리즈는 더 이상 팔로우한 시리즈의 에피소드에 표시되지 않습니다",

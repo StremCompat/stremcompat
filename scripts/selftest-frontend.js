@@ -728,16 +728,23 @@ run(emptyStorage(), 'scrLogin', { lgEmail: true, lgPass: true });
   assert.strictEqual(ctx.genreName('Isekai'), 'Isekai', 'an unknown genre was changed');
   assert.strictEqual(ctx.catalogName('Popular'), 'Populares', "Cinemeta's catalog name stayed in English");
 })();
-/* Stremio's profiles: listed with the owner's key, opened with a PIN for a key of their own; a wrong
-   PIN or an answer of another shape leaves the account as it was */
+/* Stremio's profiles as stremio-core reads them: getUser's premiumPrefs.userProfiles, a map of
+   profile id to its data, the owner first; each one, the owner's too, opened with
+   premiumPrefs/authenticateProfile (the owner's key, the profile, its PIN or ''), which gives its own
+   key and user. A wrong PIN or an answer of another shape leaves the account as it was. */
 (function stremioProfilesSwitch() {
+  var owner = {
+    _id: 'm', email: 'a@b.c', parent_id: null,
+    premiumPrefs: { userProfiles: { k: { name: 'Kids', hasPin: true, avatar: 3 }, m: { name: 'Owner', hasPin: false } } }
+  };
   function sandbox(answers) {
-    var store = { authKey: 'owner-key', user: { email: 'a@b.c', premiumPrefs: { userProfiles: [{}, {}] } } };
+    var store = { authKey: 'owner-key', user: owner };
     var ctx = {
       API: 'https://api', asked: [], cleared: 0, on: function () {}, $: function () { return null; },
       isNuvioAccount: function () { return false; },
       lsJson: function (k) { return store[k]; },
       lsSet: function (k, v) { store[k] = v; },
+      localStorage: { removeItem: function (k) { delete store[k]; } },
       authKey: function () { return store.authKey; },
       user: function () { return store.user; },
       tx: function (k) { return k; },
@@ -745,29 +752,42 @@ run(emptyStorage(), 'scrLogin', { lgEmail: true, lgPass: true });
       postJson: function (u, body, cb) { ctx.asked.push([u, body]); cb(answers(u, body)); }
     };
     ctx.store = store;
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'views', 'profiles.js'), 'utf8') + ';this.sp=stremioProfiles;this.has=hasStremioProfiles;', ctx);
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'views', 'profiles.js'), 'utf8') + ';this.sp=stremioProfiles;this.has=hasStremioProfiles;this.allowed=stremioAddonsAllowed;', ctx);
     return ctx;
   }
-  var profiles = [{ _id: 'm', name: 'Owner', isMaster: true }, { _id: 'k', name: 'Kids', hasPin: true }];
+  var kid = { _id: 'k', email: 'a@b.c', parent_id: 'm' };
   var ctx = sandbox(function (u, body) {
-    if (/getUser$/.test(u)) return { result: body.authKey === 'kid-key' ? { email: 'kid' } : { premiumPrefs: { userProfiles: profiles } } };
-    return body.pin === '1234' ? { result: { authKey: 'kid-key' } } : { error: { message: 'wrong pin' } };
+    if (/getUser$/.test(u)) return { result: owner };
+    if (body.profileId === 'k') return body.pin === '1234' ? { result: { authKey: 'kid-key', user: kid } } : { error: { message: 'wrong pin' } };
+    return body.pin === '' ? { result: { authKey: 'owner-key-2', user: owner } } : { error: { message: 'no pin here' } };
   });
   assert.ok(ctx.has(), 'an account with two profiles did not ask who is watching');
   var list;
   ctx.sp.list(function (l) { list = l; });
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(list.map(function (p) { return [p.index, p.name, p.locked, p.current]; }))), [['m', 'Owner', false, true], ['k', 'Kids', true, false]], 'the profiles were not listed');
+  assert.deepStrictEqual(
+    JSON.parse(JSON.stringify(list.map(function (p) { return [p.index, p.name, p.locked, p.current, p.master, p.avatar]; }))),
+    [['m', 'Owner', false, true, true, ''], ['k', 'Kids', true, false, false, 'https://www.stremio.com/images/avatars/avatar-3.png']],
+    'the profiles were not listed as Stremio lists them'
+  );
   var result;
   ctx.sp.use(list[1], '0000', function (ok, wrong) { result = [ok, wrong]; });
   assert.deepStrictEqual(result, [false, true], 'a wrong PIN was not told apart');
   assert.strictEqual(ctx.store.authKey, 'owner-key', 'a wrong PIN changed the account');
   ctx.sp.use(list[1], '1234', function (ok) { result = ok; });
-  assert.ok(result && ctx.store.authKey === 'kid-key' && ctx.store.stremioMasterKey === 'owner-key' && ctx.store.stremioProfileId === 'k' && ctx.cleared === 1, 'the profile was not opened with its own key');
+  assert.ok(result && ctx.store.authKey === 'kid-key' && ctx.store.user === kid && ctx.store.stremioMasterKey === 'owner-key' && ctx.cleared === 1, 'the profile was not opened with its own key and user');
+  assert.ok(ctx.has(), 'a profile in use did not keep the way back to the others');
   ctx.sp.list(function (l) { list = l; });
   assert.strictEqual(ctx.asked[ctx.asked.length - 1][1].authKey, 'owner-key', 'the profiles were not listed with the owner key');
+  assert.strictEqual(list[1].current, true, 'the profile in use was not the one marked');
   ctx.sp.use(list[0], '', function (ok) { result = ok; });
-  assert.ok(result && ctx.store.authKey === 'owner-key', 'going back to the owner did not use the owner key');
-  var odd = sandbox(function () { return { result: { premiumPrefs: { userProfiles: 'unexpected' } } }; });
+  var back = ctx.asked[ctx.asked.length - 1];
+  assert.ok(/authenticateProfile$/.test(back[0]) && back[1].profileId === 'm' && back[1].pin === '', 'going back to the owner was not asked as Stremio asks it');
+  assert.ok(result && ctx.store.authKey === 'owner-key-2' && ctx.store.user === owner && !('stremioMasterKey' in ctx.store), 'going back to the owner did not take its key and user');
+  ctx.store.user = { _id: 'k', parent_id: 'm', premiumPrefs: { userProfiles: { k: { name: 'Kids', canManageAddons: false } } } };
+  assert.strictEqual(ctx.allowed(), false, 'a profile kept from changing addons was let change them');
+  ctx.store.user = owner;
+  assert.strictEqual(ctx.allowed(), true, 'the owner was kept from changing addons');
+  var odd = sandbox(function () { return { result: { _id: 'm', premiumPrefs: { userProfiles: [{ _id: 'x' }, { _id: 'y' }] } } }; });
   odd.sp.list(function (l) { list = l; });
   assert.strictEqual(list.length, 0, 'an answer of another shape was shown as profiles');
   assert.strictEqual(odd.store.authKey, 'owner-key', 'an answer of another shape changed the account');

@@ -455,6 +455,8 @@
   "profileNameNeeded": "Donne un nom au profil",
   "profileNotSaved": "Impossible d'enregistrer le profil sur Nuvio",
   "profilesHint": "OK choisit · Bas modifie le profil",
+  "profilesHintStremio": "OK choisit · Les profils se gèrent dans Stremio sur le téléphone ou le web",
+  "addonsProfileLocked": "Ce profil ne peut pas modifier les addons ; le titulaire du compte peut l’autoriser dans Stremio",
   "profileEditHint": "OK sur le nom ouvre le clavier · Retour revient",
   "hideNewEpisodes": "Ne plus afficher dans Épisodes de vos séries",
   "newEpisodesHidden": "Cette série n'apparaît plus dans Épisodes de vos séries",

@@ -30,74 +30,94 @@ function currentFace() {
   );
 }
 /* ---------- Stremio's profiles ----------
-   Stremio's API for them is not documented; it is read from Stremio's web app. The account's own
-   key lists them (getUser: premiumPrefs.userProfiles) and opens one (premiumPrefs/authenticateProfile,
-   with its PIN), which gives that profile a key of its own: the library, Continue Watching and addons
-   follow it as they follow any account. The owner's key is kept to list and switch again. Anything
-   unexpected leaves the account as it was. */
+   As stremio-core does them (models/ctx/update_profile.rs, models/profiles_manager.rs): the owner's
+   account lists them in getUser, premiumPrefs.userProfiles, a map of profile id to { name, hasPin,
+   avatar (0 to 11), gravatar }; the owner is the account with no parent_id. A profile, the owner's
+   too, is opened with premiumPrefs/authenticateProfile { authKey: the owner's, profileId, pin: '' when
+   it has none }, which answers with that profile's key and user: the library, Continue Watching and
+   addons follow that key as they follow any account. The owner's key is kept to list and switch
+   again. Anything unexpected leaves the account as it was. */
+var STREMIO_AVATARS = 'https://www.stremio.com/images/avatars/avatar-',
+  GRAVATAR = /^https:\/\/([a-z0-9-]+\.)?gravatar\.com\/avatar\/[0-9a-f]{64}/i;
+function isMap(v) {
+  return !!v && Object.prototype.toString.call(v) === '[object Object]';
+}
+function stremioProfileMap(u) {
+  var map = u && u.premiumPrefs && u.premiumPrefs.userProfiles;
+  return isMap(map) ? map : null;
+}
 function hasStremioProfiles() {
   if (isNuvioAccount()) return false;
+  var map = stremioProfileMap(user());
+  return !!lsJson('stremioMasterKey') || (!!map && Object.keys(map).length > 1);
+}
+function stremioAvatar(d) {
+  if (GRAVATAR.test(d.gravatar || '')) return d.gravatar;
+  return typeof d.avatar === 'number' && d.avatar >= 0 && d.avatar <= 11
+    ? STREMIO_AVATARS + d.avatar + '.png'
+    : '';
+}
+/* whether the profile in use may change the addons: the owner can take it away from a profile
+   (canManageAddons, as stremio-core's can_manage_addons reads it) */
+function stremioAddonsAllowed() {
+  if (isNuvioAccount()) return true;
   var u = user() || {},
-    list = u.premiumPrefs && u.premiumPrefs.userProfiles;
-  return (
-    !!lsJson('stremioMasterKey') ||
-    (Object.prototype.toString.call(list) === '[object Array]' && list.length > 1)
-  );
+    map = stremioProfileMap(u),
+    d = map && map[u._id];
+  return !(d && d.canManageAddons === false);
 }
 var stremioProfiles = {
   masterKey: function () {
     return lsJson('stremioMasterKey') || authKey();
   },
-  /* cb(list) as the panel shows Nuvio's: { index, name, color, avatar, locked, current, master } */
+  /* cb(list) as the panel shows Nuvio's: { index, name, color, avatar, locked (asks the PIN),
+     current, master }, the owner first as Stremio lays them out */
   list: function (cb) {
-    var master = this.masterKey();
-    postJson(API + '/api/getUser', { authKey: master }, function (u) {
-      var me = u && u.result,
-        raw = me && me.premiumPrefs && me.premiumPrefs.userProfiles,
-        inUse = lsJson('stremioProfileId') || '';
-      if (Object.prototype.toString.call(raw) !== '[object Array]') return cb([]);
-      var list = [];
-      for (var i = 0; i < raw.length; i++) {
-        var p = raw[i] || {},
-          id = p._id || p.id || p.profileId;
-        if (!id) continue;
+    postJson(API + '/api/getUser', { authKey: this.masterKey() }, function (u) {
+      var owner = u && u.result,
+        map = stremioProfileMap(owner),
+        inUse = (user() || {})._id;
+      if (!map || !owner._id) return cb([]);
+      var masterId = owner.parent_id || owner._id,
+        ids = Object.keys(map).sort(function (a, b) {
+          if (a === masterId) return -1;
+          if (b === masterId) return 1;
+          return a < b ? -1 : 1;
+        }),
+        list = [];
+      for (var i = 0; i < ids.length; i++) {
+        var d = isMap(map[ids[i]]) ? map[ids[i]] : {};
         list.push({
-          index: String(id),
-          name: p.name || '',
-          color: PROFILE_COLORS[list.length % PROFILE_COLORS.length],
-          avatar: /^https?:\/\//.test(p.avatar || '') ? p.avatar : '',
-          locked: !!(p.hasPin || p.locked),
-          master: !!p.isMaster,
-          current: inUse ? inUse === String(id) : !!p.isMaster
+          index: ids[i],
+          name: d.name || tx('profileNumber', i + 1),
+          color: PROFILE_COLORS[i % PROFILE_COLORS.length],
+          avatar: stremioAvatar(d),
+          locked: d.hasPin === true,
+          master: ids[i] === masterId,
+          current: ids[i] === inUse
         });
       }
       cb(list);
     });
   },
-  /* done(ok, wrongPin): the profile's key in place of the one in use */
+  /* done(ok, wrongPin): the profile's key and user in place of the ones in use */
   use: function (p, pin, done) {
     var master = this.masterKey();
-    function keep(key, who) {
-      lsSet('stremioMasterKey', master);
-      lsSet('stremioProfileId', p.index);
-      lsSet('authKey', key);
-      if (who) lsSet('user', who);
-      forgetProfileData();
-      done(true, false);
-    }
-    /* the owner's profile is the owner's key */
-    if (p.master && !p.locked) return keep(master, null);
-    var body = { authKey: master, profileId: p.index };
-    if (pin) body.pin = pin;
-    postJson(API + '/api/premiumPrefs/authenticateProfile', body, function (r) {
-      var res = r && r.result,
-        key = res && (res.authKey || res.auth_key);
-      if (!key) return done(false, !!(p.locked && r && r.error));
-      if (res.user) return keep(key, res.user);
-      postJson(API + '/api/getUser', { authKey: key }, function (u) {
-        keep(key, u && u.result);
-      });
-    });
+    postJson(
+      API + '/api/premiumPrefs/authenticateProfile',
+      { authKey: master, profileId: p.index, pin: pin || '' },
+      function (r) {
+        var res = r && r.result;
+        if (!res || !res.authKey || !res.user) return done(false, !!(p.locked && r && r.error));
+        /* back on the owner, nothing is kept for switching: it is the account itself */
+        if (p.master) localStorage.removeItem('stremioMasterKey');
+        else lsSet('stremioMasterKey', master);
+        lsSet('authKey', res.authKey);
+        lsSet('user', res.user);
+        forgetProfileData();
+        done(true, false);
+      }
+    );
   }
 };
 function paintProfileChip() {
@@ -231,7 +251,7 @@ var profilePanel = {
     $('pfEditor').style.display = 'none';
     $('pfTitle').textContent = tx('whoIsWatching');
     $('pfEditBtn').textContent = tx('editProfile');
-    $('pfHint').textContent = tx('profilesHint');
+    $('pfHint').textContent = tx(isNuvioAccount() ? 'profilesHint' : 'profilesHintStremio');
     for (var i = 0; i < this.list.length; i++) {
       var p = this.list[i];
       this.addCard(p.name || tx('profileNumber', p.index), p, p.locked ? tx('profileLocked') : '');

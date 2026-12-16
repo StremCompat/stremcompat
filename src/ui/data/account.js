@@ -219,7 +219,6 @@ function signOut() {
       k === 'user' ||
       k === 'profileFace' ||
       k === 'stremioMasterKey' ||
-      k === 'stremioProfileId' ||
       k === 'newEpisodes' ||
       k === 'addons' ||
       k === 'addonsLastModified' ||

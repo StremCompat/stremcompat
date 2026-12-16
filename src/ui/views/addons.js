@@ -90,6 +90,7 @@ var addonPanel = {
   /* on the account; the addons are synced again after it */
   change: function (url, remove, done) {
     var self = this;
+    if (!stremioAddonsAllowed()) return toast(tx('addonsProfileLocked'));
     toast(tx('saving'));
     postJson(
       '/addons/change',

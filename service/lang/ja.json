@@ -180,6 +180,8 @@
   "profileNameNeeded": "プロフィールに名前を付けてください",
   "profileNotSaved": "Nuvioにプロフィールを保存できませんでした",
   "profilesHint": "OKで選択 · 下でプロフィールを編集",
+  "profilesHintStremio": "OKで選択 · プロフィールはスマホかウェブのStremioで管理します",
+  "addonsProfileLocked": "このプロフィールはアドオンを変更できません。アカウントの所有者がStremioで許可できます",
   "profileEditHint": "名前でOKを押すとキーボードが開きます · 戻るで戻ります",
   "hideNewEpisodes": "フォロー中のシリーズのエピソードから非表示にする",
   "newEpisodesHidden": "このシリーズはフォロー中のシリーズのエピソードに表示されなくなります",
