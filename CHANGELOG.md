@@ -4,6 +4,11 @@ What changed in each version, newest first. The full notes of each release are i
 
 ## Unreleased
 
+## 4.8.1
+
+- Stremio profiles as stremio-core reads and opens them: `premiumPrefs.userProfiles` is a map of profile id to its data (4.7.0 expected a list, so the profiles never showed), the owner first, every profile opened with `authenticateProfile` and its PIN, taking that profile's key and user; Stremio's avatars and Gravatar.
+- A profile the owner keeps from changing addons is told so.
+
 ## 4.8.0
 
 - TMDB's text in the interface's language before a metadata addon's (which often answers in English); a series' name and synopsis in one quick ask, its episodes not waited for long; the details kept on the TV marked with their language.
