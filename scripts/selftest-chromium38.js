@@ -387,6 +387,20 @@ async function main() {
     }
     for (var col = 0; col < 3; col++) await key(37);
     await key(38);
+    /* moving through the menu only moves its focus: the section changes with OK */
+    var passing = await protocol.call('Runtime.evaluate', {
+      expression:
+        "JSON.stringify({search:document.getElementById('scrSearch').className,focus:(document.querySelector('.chip.f')||{}).id||''})",
+      returnByValue: true
+    });
+    passing = JSON.parse(passing.result.value);
+    assert.ok(!/\bon\b/.test(passing.search), 'going past Search in the menu opened it');
+    assert.strictEqual(
+      passing.focus,
+      'chipSearch',
+      'Up from Home in the menu did not move the focus to Search'
+    );
+    await key(13);
     await key(39);
     for (var kc = 0; kc < 6; kc++) await key(39);
     var recentEval = await protocol.call('Runtime.evaluate', {
