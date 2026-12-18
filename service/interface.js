@@ -122,7 +122,7 @@ var TV_PROFILE = window.__SC_PROFILE__ || {
   id: 'um4-armv7',
   serviceId: 'io.github.alexesmm.legacytv.server',
   lowMemory: false,
-  sourceCap: 60,
+  sourceCap: 400,
   libraryCap: 1000,
   catalogCap: 16,
   catalogRowsCap: 24,
@@ -808,6 +808,19 @@ var UI_TEXT = {
     polish: 'Polish',
     dutch: 'Dutch',
     swedish: 'Swedish',
+    greek: 'Greek',
+    romanian: 'Romanian',
+    czech: 'Czech',
+    danish: 'Danish',
+    finnish: 'Finnish',
+    norwegian: 'Norwegian',
+    hungarian: 'Hungarian',
+    bulgarian: 'Bulgarian',
+    ukrainian: 'Ukrainian',
+    serbian: 'Serbian',
+    croatian: 'Croatian',
+    slovak: 'Slovak',
+    slovenian: 'Slovenian',
     hebrew: 'Hebrew',
     hindi: 'Hindi',
     japanese: 'Japanese',
@@ -1442,6 +1455,19 @@ var UI_TEXT = {
     polish: 'Polonês',
     dutch: 'Holandês',
     swedish: 'Sueco',
+    greek: 'Grego',
+    romanian: 'Romeno',
+    czech: 'Tcheco',
+    danish: 'Dinamarquês',
+    finnish: 'Finlandês',
+    norwegian: 'Norueguês',
+    hungarian: 'Húngaro',
+    bulgarian: 'Búlgaro',
+    ukrainian: 'Ucraniano',
+    serbian: 'Sérvio',
+    croatian: 'Croata',
+    slovak: 'Eslovaco',
+    slovenian: 'Esloveno',
     hebrew: 'Hebraico',
     hindi: 'Hindi',
     japanese: 'Japonês',
@@ -6931,6 +6957,19 @@ function mediaLanguageOptions() {
     ['pol', tx('polish')],
     ['dut', tx('dutch')],
     ['swe', tx('swedish')],
+    ['gre', tx('greek')],
+    ['rum', tx('romanian')],
+    ['cze', tx('czech')],
+    ['dan', tx('danish')],
+    ['fin', tx('finnish')],
+    ['nor', tx('norwegian')],
+    ['hun', tx('hungarian')],
+    ['bul', tx('bulgarian')],
+    ['ukr', tx('ukrainian')],
+    ['srp', tx('serbian')],
+    ['hrv', tx('croatian')],
+    ['slo', tx('slovak')],
+    ['slv', tx('slovenian')],
     ['heb', tx('hebrew')],
     ['hin', tx('hindi')],
     ['jpn', tx('japanese')],
@@ -9830,6 +9869,9 @@ on($('pfEdName'), 'input', function () {
 });
 // Source picker overlay.
 /* ================= STREAMS OVERLAY ================= */
+/* the source list draws this many rows at a time, and more when the focus is this close to the last */
+var SOURCE_ROWS = 30,
+  SOURCE_ROWS_AHEAD = 5;
 var streamsUI = {
   open: false,
   items: [],
@@ -10051,7 +10093,7 @@ var streamsUI = {
     return streamSourceKey(s);
   },
   compact: function () {
-    var cap = TV_PROFILE.sourceCap || 60;
+    var cap = TV_PROFILE.sourceCap || 400;
     var result = compactSourcePool(this.pool, cap);
     this.pool = result.items;
     this.trimmed = result.trimmed;
@@ -10215,54 +10257,13 @@ var streamsUI = {
   },
   rebuild: function () {
     var sel = this.moved ? this.items[this.idx] : null,
-      list = orderedSources(this.all(), this.filter, this.langFilter, this.addonFilter),
-      flat = list.items,
-      rec = list.recommended;
+      list = orderedSources(this.all(), this.filter, this.langFilter, this.addonFilter);
     var host = $('stInner');
     host.innerHTML = '';
-    this.items = [];
+    this.items = list.items;
+    this.rec = list.recommended;
     this.els = [];
-    for (var i = 0; i < flat.length; i++) {
-      var s = flat[i],
-        d = document.createElement('div');
-      d.className = 'st';
-      if (i === rec) {
-        var tag = document.createElement('div');
-        tag.className = 'rec';
-        tag.textContent = tx('recommendedSource');
-        d.appendChild(tag);
-      }
-      var a = document.createElement('div');
-      a.className = 'a';
-      a.textContent = sourceHeading(s);
-      d.appendChild(a);
-      var tags = s.stored ? [] : sourceTags(s);
-      if (tags.length) {
-        var tg = document.createElement('div');
-        tg.className = 'tags';
-        for (var ti = 0; ti < tags.length; ti++) {
-          var tgi = document.createElement('span');
-          tgi.className = 'tg' + (tags[ti].c ? ' ' + tags[ti].c : '');
-          tgi.textContent = tags[ti].t;
-          tg.appendChild(tgi);
-        }
-        d.appendChild(tg);
-      }
-      var warning = compatText(s);
-      if (warning) {
-        var c = document.createElement('div');
-        c.className = 'compat';
-        c.textContent = warning;
-        d.appendChild(c);
-      }
-      var b = document.createElement('div');
-      b.className = 'b';
-      b.textContent = sourceText(s);
-      d.appendChild(b);
-      host.appendChild(d);
-      this.items.push(s);
-      this.els.push(d);
-    }
+    this.notesEl = null;
     if (!this.items.length) host.innerHTML = '<div class="stmsg">' + tx('noSourcesQuality') + '</div>';
     var notes = [];
     if (this.left.length) notes.push(tx('addonsLeft', this.left.join(', ')));
@@ -10272,6 +10273,7 @@ var streamsUI = {
       note.className = 'stmsg';
       note.textContent = notes[n];
       host.appendChild(note);
+      if (!n) this.notesEl = note;
     }
     /* addons answer at different times: the focus stays on top until the viewer moves it, and
        only then follows the source it is on, so OK never starts another one */
@@ -10279,7 +10281,57 @@ var streamsUI = {
     this.idx = at >= 0 ? at : Math.min(this.idx, Math.max(0, this.items.length - 1));
     this.paint();
   },
+  /* Every source is kept, but its row is drawn only when the focus comes near it: SOURCE_ROWS at a
+     time, so a long list costs a weak TV no more than its first rows until someone goes down it. */
+  drawRows: function (upTo) {
+    var host = $('stInner');
+    upTo = Math.min(this.items.length, upTo);
+    for (var i = this.els.length; i < upTo; i++) {
+      var d = this.sourceRow(this.items[i], i === this.rec);
+      host.insertBefore(d, this.notesEl);
+      this.els.push(d);
+    }
+  },
+  sourceRow: function (s, recommended) {
+    var d = document.createElement('div');
+    d.className = 'st';
+    if (recommended) {
+      var tag = document.createElement('div');
+      tag.className = 'rec';
+      tag.textContent = tx('recommendedSource');
+      d.appendChild(tag);
+    }
+    var a = document.createElement('div');
+    a.className = 'a';
+    a.textContent = sourceHeading(s);
+    d.appendChild(a);
+    var tags = s.stored ? [] : sourceTags(s);
+    if (tags.length) {
+      var tg = document.createElement('div');
+      tg.className = 'tags';
+      for (var ti = 0; ti < tags.length; ti++) {
+        var tgi = document.createElement('span');
+        tgi.className = 'tg' + (tags[ti].c ? ' ' + tags[ti].c : '');
+        tgi.textContent = tags[ti].t;
+        tg.appendChild(tgi);
+      }
+      d.appendChild(tg);
+    }
+    var warning = compatText(s);
+    if (warning) {
+      var c = document.createElement('div');
+      c.className = 'compat';
+      c.textContent = warning;
+      d.appendChild(c);
+    }
+    var b = document.createElement('div');
+    b.className = 'b';
+    b.textContent = sourceText(s);
+    d.appendChild(b);
+    return d;
+  },
   paint: function () {
+    if (this.idx > this.els.length - SOURCE_ROWS_AHEAD) this.drawRows(this.idx + SOURCE_ROWS);
     setF(this.els, this.zone === 'list' ? this.idx : -1);
     this.paintChips();
     var y = 0,
@@ -10365,8 +10417,8 @@ var streamsUI = {
       return true;
     }
     if (k === 40) {
-      if (!this.els.length) return true;
-      this.idx = Math.min(this.els.length - 1, this.idx + 1);
+      if (!this.items.length) return true;
+      this.idx = Math.min(this.items.length - 1, this.idx + 1);
       this.moved = true;
       this.paint();
     } else if (k === 38) {
@@ -10384,6 +10436,7 @@ var streamsUI = {
     return true;
   }
 };
+window.__SC_SOURCES_UI__ = streamsUI;
 // Search screen: on-screen keyboard, live results and recent searches.
 window.__SC_REMEMBER_SEARCH__ = rememberSearch;
 /* The on-screen keyboard replaces the system one (slow, covers the screen and closed

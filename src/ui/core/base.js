@@ -7,7 +7,7 @@ var TV_PROFILE = window.__SC_PROFILE__ || {
   id: 'um4-armv7',
   serviceId: 'io.github.alexesmm.legacytv.server',
   lowMemory: false,
-  sourceCap: 60,
+  sourceCap: 400,
   libraryCap: 1000,
   catalogCap: 16,
   catalogRowsCap: 24,

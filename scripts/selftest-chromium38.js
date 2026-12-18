@@ -374,6 +374,26 @@ async function main() {
       'Back navigation raised an exception: ' + JSON.stringify(protocol.exceptions)
     );
 
+    /* every source is kept, but the list draws its rows a block at a time as the focus goes down */
+    var rowsEval = await protocol.call('Runtime.evaluate', {
+      expression:
+        "(function(){var u=window.__SC_SOURCES_UI__,pool=[];for(var i=0;i<100;i++){var h=('0000000000000000000000000000000000000000'+i).slice(-40);pool.push(window.__SC_SOURCE_ITEM__({name:'Test\\n1080p',title:'Film '+i,seeders:500-i,infoHash:h,fileIdx:0},'Test','http://127.0.0.1:1'));}u.pool=pool;u.trimmed={};u.filter='All';u.langFilter='All';u.addonFilter='All';u.left=[];u.failed=['Slow addon'];u.idx=0;u.moved=false;u.zone='list';u.items=[];u.els=[];u.rebuild();var first=u.els.length,kept=u.items.length;for(var k=0;k<40;k++)u.key(40);var inner=document.getElementById('stInner'),f=inner.querySelector('.st.f'),last=inner.lastChild;var out={first:first,kept:kept,drawn:u.els.length,idx:u.idx,focusAt:u.els.indexOf(f),noteLast:last.className};u.close();return JSON.stringify(out);})()",
+      returnByValue: true
+    });
+    assert.ok(
+      !rowsEval.exceptionDetails,
+      'the source list raised: ' + JSON.stringify(rowsEval.exceptionDetails)
+    );
+    var rows = JSON.parse(rowsEval.result.value);
+    assert.strictEqual(rows.kept, 100, 'the source list did not keep every source');
+    assert.strictEqual(rows.first, 30, 'the source list did not draw only its first rows');
+    assert.strictEqual(rows.idx, 40, 'Down did not go past the first rows drawn');
+    assert.ok(
+      rows.drawn > 40 && rows.drawn < 100,
+      'going down did not draw the next rows only: ' + rows.drawn
+    );
+    assert.strictEqual(rows.focusAt, 40, 'the focus is not on the source it is at');
+    assert.strictEqual(rows.noteLast, 'stmsg', 'the rows drawn later went under the notes on the addons');
     await protocol.call('Runtime.evaluate', {
       expression: "localStorage.setItem('recentSearches',JSON.stringify(['dune','alien']))"
     });

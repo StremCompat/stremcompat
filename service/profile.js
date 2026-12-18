@@ -16,7 +16,7 @@ var DEVELOPMENT_PROFILE = {
   port: 8082,
   targetLabel: 'LG 50UM7500PSB / webOS 4.x',
   lowMemory: false,
-  sourceCap: 60,
+  sourceCap: 400,
   libraryCap: 1000,
   catalogCap: 16,
   catalogRowsCap: 24,

@@ -12,7 +12,7 @@
   "ecmaTarget": "chrome47",
   "targetLabel": "Samsung UN75NU7100 / Tizen 4.0",
   "lowMemory": true,
-  "sourceCap": 30,
+  "sourceCap": 200,
   "libraryCap": 500,
   "catalogCap": 10,
   "catalogRowsCap": 16,

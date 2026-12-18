@@ -10,7 +10,7 @@
   "ecmaTarget": "chrome38",
   "targetLabel": "Android TV 7 and newer, 1920x1080 interface",
   "lowMemory": false,
-  "sourceCap": 60,
+  "sourceCap": 400,
   "libraryCap": 1000,
   "catalogCap": 16,
   "catalogRowsCap": 24,

@@ -10,7 +10,7 @@
   "ecmaTarget": "chrome38",
   "targetLabel": "LG webOS 3 and newer, ARM, 1920x1080 interface",
   "lowMemory": false,
-  "sourceCap": 60,
+  "sourceCap": 400,
   "libraryCap": 1000,
   "catalogCap": 16,
   "catalogRowsCap": 24,
@@ -22,7 +22,7 @@
   "updateManifest": "https://stremcompat.github.io/webos/api/apps/io.github.alexesmm.legacytv/manifest.json",
   "smallTv": {
     "lowMemory": true,
-    "sourceCap": 30,
+    "sourceCap": 200,
     "libraryCap": 500,
     "catalogCap": 10,
     "catalogRowsCap": 16,

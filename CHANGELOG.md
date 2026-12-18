@@ -4,6 +4,9 @@ What changed in each version, newest first. The full notes of each release are i
 
 ## Unreleased
 
+- Every source the addons give is in the list, as on a phone or a PC: the list kept only 60 (30 on small TVs and on Samsung). Its rows are drawn 30 at a time as the focus goes down, so a long list costs a weak TV no more than before.
+- Greek, Romanian, Czech, Danish, Finnish, Norwegian, Hungarian, Bulgarian, Ukrainian, Serbian, Croatian, Slovak and Slovenian among the default and backup languages of subtitles and audio (#20 in Discussions).
+
 ## 4.8.2
 
 - Side menu: Up and Down only move its focus; OK (or a click) opens the section. Going past a section no longer opens it and builds its page on the way.
