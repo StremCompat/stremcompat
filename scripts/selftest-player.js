@@ -789,6 +789,27 @@ assert.strictEqual(pushed, true, 'leaving the player would wait for a push that 
   assert.strictEqual(embedded.focus(), 1, 'the subtitle menu did not open on the language of the file\'s track in use');
   assert.ok(embedded.texts().indexOf('delay \u203a') >= 0, 'a track read out of the file offers no delay');
   var tvTrack = player('emb:3', [], [], { emb: [{ n: 3, ti: 0, lang: 'eng', name: 'English' }], video: { selectTextTrack: function () {} } });
+  /* LG's "TV native": the TV's media service counts only the text tracks, so a file with a PGS
+     track before its text ones gets the text index (ti), not the place among every subtitle (n) */
+  (function () {
+    var asked = [];
+    var ctx = {
+      ID: 'tt9', TYPE: '', VID: '', URL: '', localStorage: memoryStorage({ embSubsMode: 'native' }), HAS_MEDIA_TOOLS: true,
+      v: {
+        addEventListener: function () {}, textTracks: [], currentTime: 0, audioTracks: [],
+        tvTextTrack: function (i, cb) { asked.push(i); if (cb) cb(i >= 0); }, tvTextSize: function () {}
+      },
+      document: { getElementById: element, createElement: element },
+      xhr: function () {}, showToast: function () {}, subEl: element('sub'), P: { subtitles: '' }, window: {}, UI_LANG: 'en',
+      defaultMediaLanguage: function () { return 'eng'; }, releaseSubHold: function () {}
+    };
+    vm.runInNewContext(src('player/subtitles.js') + ';this.emb=setEmbSub;this.off=subsOff;', ctx);
+    ctx.emb(3, 1);
+    assert.deepStrictEqual(asked, [1], 'the TV was given the place among every subtitle, not among its text tracks');
+    assert.strictEqual(ctx.v.tvTrackOn, true, 'a track the TV took was not marked as drawn by it');
+    ctx.off();
+    assert.deepStrictEqual(asked, [1, -1], 'turning subtitles off did not tell the TV');
+  })();
   tvTrack.openMenu('subsroot');
   assert.ok(tvTrack.texts().indexOf('delay \u203a') < 0, 'a delay was offered for a track the TV draws itself');
 

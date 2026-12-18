@@ -3087,7 +3087,9 @@ function setEmbSub(n, ti) {
     showToast(P.noNative);
     readEmbSub(n);
   }
-  if (v.tvTextTrack) v.tvTextTrack(n, settle);
+  /* the TV counts the text tracks only (ti): n also counts image subtitles, so a Blu-ray's
+     PGS tracks listed first would point it at another track */
+  if (v.tvTextTrack && ti != null) v.tvTextTrack(ti, settle);
   else settle(false);
 }
 /* the server reads the track out of the file and the player polls for its lines */

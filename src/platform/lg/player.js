@@ -3,8 +3,11 @@ function createVideo() {
   var video = document.getElementById('v');
   /* one call to the TV's media service about this video; then(true) when it accepted it */
   function media(method, params, then) {
-    var id = String(video.mediaId || ''),
+    /* webOS names a video that has no media pipeline yet "<invalid mediaId>" (as Stremio's
+       WebOsVideo reads it) */
+    var id = String(video.mediaId || '').replace(/^\s+|\s+$/g, ''),
       answered = false;
+    if (id === '<invalid mediaId>') id = '';
     function answer(ok) {
       if (answered) return;
       answered = true;
@@ -31,7 +34,8 @@ function createVideo() {
   }
   /* A text track of the file drawn by the TV's own player, as it plays: nothing is read a second
      time, so it is there at once, after a jump too, and on files too heavy to read twice (4K).
-     The media service takes the track's place in the file (the n of /subtitle-tracks); n < 0
+     The media service counts only the text tracks (the ti of /subtitle-tracks: image subtitles
+     are not among them, as in Stremio's WebOsVideo); n < 0
      turns it off. cb(true) when the TV accepted it. Image subtitles (PGS, VobSub) and the
      player's own colours, position and delay do not apply to what the TV draws. */
   video.tvTextTrack = function (n, cb) {
