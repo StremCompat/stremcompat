@@ -345,6 +345,9 @@ var STORED_MAX_FILES = 40;
 var STORED_MAX_BYTES = 24 * 1024 * 1024;
 var LEAD_IN_SECONDS = 5; /* a 4K file reads hardly faster than it plays: a longer lead takes minutes to make up */
 var FAR_AHEAD_SECONDS = 300;
+/* FFmpeg failing this many times at one second (a torrent without peers, a damaged part) is not
+   started there again until the viewer needs another second: each start costs a weak TV dearly */
+var FAILURES_AT_ONE_POINT = 2;
 var SKIP_SECONDS = 30; /* more than this between two polls (4 s apart) is the viewer skipping */
 var SOON_SECONDS = 60; /* an unread part this close ahead of the viewer is read next */
 var ABANDONED_AFTER_MS = 90000;
@@ -519,6 +522,9 @@ function readFrom(job, startAt) {
     if (code === 0) return endRun(job, Infinity);
     job.worker = null;
     keepStretch(job, job.startedAt, job.frontier);
+    var at = Math.floor(firstUnread(job, job.startedAt));
+    job.failures = job.failedAt === at ? job.failures + 1 : 1;
+    job.failedAt = at;
     job.done = true;
     if (!job.cues.length) job.err = 'ffmpeg failed';
   });
@@ -558,7 +564,9 @@ function embStart(q, res) {
     pending: '',
     playhead: playhead,
     read: [],
-    whole: false
+    whole: false,
+    failedAt: -1,
+    failures: 0
   };
   readFrom(reading, from);
   sendJson(res, { started: true, cues: [], done: false });
@@ -578,7 +586,8 @@ function embCues(q, res) {
   var want = firstUnread(job, Math.max(0, playhead - LEAD_IN_SECONDS));
   var onIt =
     !!job.worker && job.startedAt <= want && want <= job.frontier + (skipped ? 0 : FAR_AHEAD_SECONDS);
-  if (!job.whole && want !== Infinity && want - playhead < SOON_SECONDS && !onIt) {
+  var givenUp = job.failures >= FAILURES_AT_ONE_POINT && Math.floor(want) === job.failedAt;
+  if (!job.whole && want !== Infinity && want - playhead < SOON_SECONDS && !onIt && !givenUp) {
     if (job.worker) {
       stopWorker(job);
       keepStretch(job, job.startedAt, job.frontier);

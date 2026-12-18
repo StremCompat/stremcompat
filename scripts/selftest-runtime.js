@@ -29,7 +29,10 @@ var nextEpisodeId = require(path.join(root, 'service', 'server', 'episodes.js'))
   delete require.cache[file];
   var refs = require(file),
     restarted = refs.getStreamRef(ref);
-  assert.ok(restarted && restarted.addon === 'Addon A', 'a server started again lost the source Continue reopens');
+  assert.ok(
+    restarted && restarted.addon === 'Addon A',
+    'a server started again lost the source Continue reopens'
+  );
   /* the video proxy asks for the source of every piece it plays: that must not write each time */
   var kept = path.join(home, '.stremcompat', 'stream-refs.json');
   fs.unlinkSync(kept);
@@ -69,8 +72,16 @@ assert.strictEqual(
   '\u041f\u0440\u0438\u0432\u0435\u0442',
   'a Russian subtitle in Windows-1251 was not read as Cyrillic'
 );
-assert.strictEqual(subtitleLib.subtitleText(Buffer.from([0xff, 0xfe, 0x43, 0x00, 0xe9, 0x00]), ''), 'C\u00e9', 'a UTF-16 subtitle was not read');
-assert.strictEqual(subtitleLib.subtitleText(Buffer.from('\ufeffOl\u00e1', 'utf8'), ''), 'Ol\u00e1', 'the UTF-8 mark stayed in the text');
+assert.strictEqual(
+  subtitleLib.subtitleText(Buffer.from([0xff, 0xfe, 0x43, 0x00, 0xe9, 0x00]), ''),
+  'C\u00e9',
+  'a UTF-16 subtitle was not read'
+);
+assert.strictEqual(
+  subtitleLib.subtitleText(Buffer.from('\ufeffOl\u00e1', 'utf8'), ''),
+  'Ol\u00e1',
+  'the UTF-8 mark stayed in the text'
+);
 var assCues = subtitleLib.parseCues(
   '[Script Info]\nTitle: x\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:05.50,0:00:07.00,Default,,0,0,0,,{\\i1}Second, with a comma\\Nline{\\i0}\nDialogue: 0,0:00:01.25,0:00:02.00,Default,,0,0,0,,First\n'
 );
@@ -240,7 +251,9 @@ function nuvioTests() {
       if (u === '/meta/series/tt0000003.json')
         return send(200, { meta: { name: 'Found Show', poster: 'found.jpg' } });
       if (u === '/rest/v1/rpc/verify_profile_pin')
-        return send(200, [{ unlocked: json.p_profile_id === 3 && json.p_pin === '1234', retry_after_seconds: 0 }]);
+        return send(200, [
+          { unlocked: json.p_profile_id === 3 && json.p_pin === '1234', retry_after_seconds: 0 }
+        ]);
       if (u === '/rest/v1/rpc/sync_pull_profiles')
         return send(200, [
           {
@@ -396,14 +409,18 @@ function nuvioTests() {
         }
         var removed = await changeAddons(base + '/off/manifest.json', true);
         assert.deepStrictEqual(
-          removed.sent && removed.sent.p_addons.map(function (a) {
-            return a.url;
-          }),
+          removed.sent &&
+            removed.sent.p_addons.map(function (a) {
+              return a.url;
+            }),
           [base + '/addon/manifest.json'],
           'removing an addon did not keep the others'
         );
         var added = await changeAddons(base + '/addon', false);
-        assert.ok(!added.error && added.sent.p_profile_id === 2, 'an addon was not added to the profile in use');
+        assert.ok(
+          !added.error && added.sent.p_profile_id === 2,
+          'an addon was not added to the profile in use'
+        );
         assert.deepStrictEqual(
           added.sent.p_addons.map(function (a) {
             return [a.name || '', a.enabled, a.sort_order];
@@ -1072,17 +1089,33 @@ async function engineRoutesTests() {
     ],
     'the video files of a torrent were not listed for the player'
   );
-  assert.strictEqual((await app('/clearcache')).running, true, 'the cache of a torrent that is playing was cleared');
+  assert.strictEqual(
+    (await app('/clearcache')).running,
+    true,
+    'the cache of a torrent that is playing was cleared'
+  );
   /* another torrent asked for: the one before goes (webos#19, a stalled torrent kept the TV's RAM) */
   var refused = await ask('/' + 'deadbeef'.repeat(5) + '/0');
   assert.strictEqual(refused.status, 503, 'a torrent the engine refuses was not reported');
-  assert.deepStrictEqual(await listed(), [], 'a torrent stayed in the engine after another one was asked for');
+  assert.deepStrictEqual(
+    await listed(),
+    [],
+    'a torrent stayed in the engine after another one was asked for'
+  );
   /* the player left: once released, clearing the cache stops the engine instead of refusing */
   assert.strictEqual((await ask('/' + hash + '/1')).status, 302, 'a torrent could not be played again');
   assert.strictEqual((await app('/release')).ok, true, 'the player could not release its torrent');
   var cleared = await app('/clearcache');
-  assert.strictEqual(cleared.cleared, true, 'the cache was not cleared after the player left: ' + JSON.stringify(cleared));
-  assert.strictEqual(JSON.parse((await ask('/settings')).text).running, false, 'the engine kept running after clearing');
+  assert.strictEqual(
+    cleared.cleared,
+    true,
+    'the cache was not cleared after the player left: ' + JSON.stringify(cleared)
+  );
+  assert.strictEqual(
+    JSON.parse((await ask('/settings')).text).running,
+    false,
+    'the engine kept running after clearing'
+  );
   var file = await ask('/streamfile');
   assert.strictEqual(file.status, 404, 'the torrent address answers the interface routes');
   console.log(
@@ -1329,8 +1362,66 @@ async function proxyTests() {
   );
 }
 
+/* An FFmpeg that keeps failing at one point (a torrent without peers) is not started again on
+   every poll of the player, every 4 s: twice there, then only when the viewer goes elsewhere. */
+async function failingSubtitleReadTests() {
+  var events = require('events');
+  var file = path.join(root, 'service', 'server', 'subtitles.js');
+  var realSpawn = childProcess.spawn,
+    starts = [];
+  childProcess.spawn = function (cmd, args) {
+    var worker = new events.EventEmitter();
+    worker.stdout = new events.EventEmitter();
+    worker.stderr = new events.EventEmitter();
+    worker.kill = function () {};
+    var ss = args.indexOf('-ss');
+    starts.push(ss < 0 ? 0 : Number(args[ss + 1]));
+    setImmediate(function () {
+      worker.emit('close', 1);
+    });
+    return worker;
+  };
+  delete require.cache[require.resolve(file)];
+  var lib;
+  try {
+    lib = require(file);
+  } finally {
+    childProcess.spawn = realSpawn;
+    delete require.cache[require.resolve(file)];
+  }
+  var res = {
+    writeHead: function () {},
+    end: function (body) {
+      this.body = JSON.parse(body);
+    }
+  };
+  var q = { u: 'http://127.0.0.1:9/failing-read-' + Date.now() + '.mkv', n: '0', t: '100' };
+  function tick() {
+    return new Promise(function (resolve) {
+      setImmediate(resolve);
+    });
+  }
+  lib.embStart(q, res);
+  await tick();
+  for (var poll = 0; poll < 4; poll++) {
+    lib.embCues(q, res);
+    await tick();
+  }
+  assert.deepStrictEqual(starts, [95, 95], 'FFmpeg was started again at the point where it keeps failing');
+  assert.strictEqual(
+    res.body.final,
+    true,
+    'a read that failed with nothing read was not told to the player as over'
+  );
+  lib.embCues({ u: q.u, n: '0', t: '1000' }, res);
+  await tick();
+  assert.deepStrictEqual(starts, [95, 95, 995], 'a jump elsewhere did not read from there');
+  lib.stopReading();
+}
+
 async function main() {
   engineLogicTests();
+  await failingSubtitleReadTests();
   await serverAddressTests();
   var subtitleRequests = [];
   var upstream = http.createServer(function (req, res) {
@@ -1536,58 +1627,126 @@ async function main() {
       var body = /^\/find\/tt1\?/.test(rq.url)
         ? { tv_results: [{ id: 5 }], movie_results: [] }
         : /^\/tv\/5\?append_to_response=season\/1,season\/2&/.test(rq.url)
-          ? { 'season/1': { episodes: [{ season_number: 1, episode_number: 2, name: 'Nome do episódio', overview: 'Resumo' }] } }
+          ? {
+              'season/1': {
+                episodes: [
+                  { season_number: 1, episode_number: 2, name: 'Nome do episódio', overview: 'Resumo' }
+                ]
+              }
+            }
           : /^\/tv\/5\?/.test(rq.url)
             ? { name: 'Nome', overview: 'Sinopse em português', number_of_seasons: 2 }
             : {};
       rs.writeHead(200, { 'Content-Type': 'application/json' });
       rs.end(JSON.stringify(body));
     });
-    await new Promise(function (done) { tmdbFake.listen(0, '127.0.0.1', done); });
+    await new Promise(function (done) {
+      tmdbFake.listen(0, '127.0.0.1', done);
+    });
     process.env.SC_TMDB_URL = 'http://127.0.0.1:' + tmdbFake.address().port;
     var tmdbFile = require.resolve(path.join(root, 'service', 'server', 'tmdb.js'));
     delete require.cache[tmdbFile];
     var tmdb = require(tmdbFile);
     function tmdbAsk(q) {
       return new Promise(function (done) {
-        tmdb.tmdbText(null, { writeHead: function () {}, end: function (b) { done(JSON.parse(b)); } }, q);
+        tmdb.tmdbText(
+          null,
+          {
+            writeHead: function () {},
+            end: function (b) {
+              done(JSON.parse(b));
+            }
+          },
+          q
+        );
       });
     }
     var inPortuguese = await tmdbAsk({ type: 'series', id: 'tt1', lang: 'pt-BR' });
-    assert.strictEqual(inPortuguese.meta.description, 'Sinopse em português', 'the synopsis in the interface language was not given');
-    assert.deepStrictEqual(inPortuguese.meta.videos, [{ season: 1, episode: 2, name: 'Nome do episódio', overview: 'Resumo' }], 'the episodes were not given as an addon lists them');
-    assert.ok(tmdbAsked.some(function (u) { return /language=pt-BR/.test(u); }), 'TMDB was not asked in the interface language');
+    assert.strictEqual(
+      inPortuguese.meta.description,
+      'Sinopse em português',
+      'the synopsis in the interface language was not given'
+    );
+    assert.deepStrictEqual(
+      inPortuguese.meta.videos,
+      [{ season: 1, episode: 2, name: 'Nome do episódio', overview: 'Resumo' }],
+      'the episodes were not given as an addon lists them'
+    );
+    assert.ok(
+      tmdbAsked.some(function (u) {
+        return /language=pt-BR/.test(u);
+      }),
+      'TMDB was not asked in the interface language'
+    );
     var asks = tmdbAsked.length;
     await tmdbAsk({ type: 'series', id: 'tt1', lang: 'pt-BR' });
     assert.strictEqual(tmdbAsked.length, asks, 'an answer already had was asked again');
-    assert.strictEqual((await tmdbAsk({ type: 'series', id: 'tt1', lang: 'en-US' })).meta, null, 'TMDB was asked for English');
+    assert.strictEqual(
+      (await tmdbAsk({ type: 'series', id: 'tt1', lang: 'en-US' })).meta,
+      null,
+      'TMDB was asked for English'
+    );
     tmdbFake.close();
     delete process.env.SC_TMDB_URL;
     var skips = require(path.join(root, 'service', 'server', 'skips.js'));
     assert.deepStrictEqual(
-      skips.fromIntroDb({ intro: { start_sec: 62, end_sec: 91 }, recap: null, outro: { start_sec: 2794, end_sec: 2848 } }),
-      [{ kind: 'intro', start: 62, end: 91 }, { kind: 'outro', start: 2794, end: 2848 }],
+      skips.fromIntroDb({
+        intro: { start_sec: 62, end_sec: 91 },
+        recap: null,
+        outro: { start_sec: 2794, end_sec: 2848 }
+      }),
+      [
+        { kind: 'intro', start: 62, end: 91 },
+        { kind: 'outro', start: 2794, end: 2848 }
+      ],
       'IntroDB times were not read'
     );
     /* the subtitles made for the video's release first (subtitle-addons.js) */
     var subAddons = require(path.join(root, 'service', 'server', 'subtitle-addons.js'));
     var merged = subAddons.mergeSubtitles(
-      [{ name: 'OS', json: { subtitles: [
-        { lang: 'pob', url: 'dvd', subtitleFileName: 'Show.S01E01.DVDRip.XviD-ORPHEUS.srt' },
-        { lang: 'pob', url: 'bluray', subtitleFileName: 'Show.S01E01.720p.BluRay.x264-DEMAND.srt' }
-      ] } }],
+      [
+        {
+          name: 'OS',
+          json: {
+            subtitles: [
+              { lang: 'pob', url: 'dvd', subtitleFileName: 'Show.S01E01.DVDRip.XviD-ORPHEUS.srt' },
+              { lang: 'pob', url: 'bluray', subtitleFileName: 'Show.S01E01.720p.BluRay.x264-DEMAND.srt' }
+            ]
+          }
+        }
+      ],
       'Show.S01E01.720p.BluRay.x264-DEMAND.mkv'
     );
-    assert.deepStrictEqual(merged.map(function (s) { return s.u; }), ['bluray', 'dvd'], 'the subtitle made for the release did not come first');
+    assert.deepStrictEqual(
+      merged.map(function (s) {
+        return s.u;
+      }),
+      ['bluray', 'dvd'],
+      'the subtitle made for the release did not come first'
+    );
     assert.ok(merged[0].fit > merged[1].fit, 'the release fit was not given to the player');
     assert.deepStrictEqual(
-      skips.fromIntroDb({ outro: { start_sec: 6000, end_sec: 6300 }, post_credits: { start_sec: 6300, end_sec: 6420 } }),
-      [{ kind: 'outro', start: 6000, end: 6300 }, { kind: 'post', start: 6300, end: 6420 }],
+      skips.fromIntroDb({
+        outro: { start_sec: 6000, end_sec: 6300 },
+        post_credits: { start_sec: 6300, end_sec: 6420 }
+      }),
+      [
+        { kind: 'outro', start: 6000, end: 6300 },
+        { kind: 'post', start: 6300, end: 6420 }
+      ],
       'the scene after the credits was not read from IntroDB'
     );
     assert.deepStrictEqual(
-      skips.fromAniSkip({ results: [{ skipType: 'op', interval: { startTime: 13.9, endTime: 123.8 } }, { skipType: 'mixed-ed', interval: { startTime: 1300, endTime: 1390 } }] }),
-      [{ kind: 'intro', start: 13.9, end: 123.8 }, { kind: 'outro', start: 1300, end: 1390 }],
+      skips.fromAniSkip({
+        results: [
+          { skipType: 'op', interval: { startTime: 13.9, endTime: 123.8 } },
+          { skipType: 'mixed-ed', interval: { startTime: 1300, endTime: 1390 } }
+        ]
+      }),
+      [
+        { kind: 'intro', start: 13.9, end: 123.8 },
+        { kind: 'outro', start: 1300, end: 1390 }
+      ],
       'AniSkip times were not read'
     );
     var supportQr = await request({ hostname: '127.0.0.1', port: appPort, path: '/support-qr.svg' });
