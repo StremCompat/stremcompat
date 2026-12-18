@@ -4,8 +4,11 @@ What changed in each version, newest first. The full notes of each release are i
 
 ## Unreleased
 
+## 4.8.3
+
 - Every source the addons give is in the list, as on a phone or a PC: the list kept only 60 (30 on small TVs and on Samsung). Its rows are drawn 30 at a time as the focus goes down, so a long list costs a weak TV no more than before.
 - Greek, Romanian, Czech, Danish, Finnish, Norwegian, Hungarian, Bulgarian, Ukrainian, Serbian, Croatian, Slovak and Slovenian among the default and backup languages of subtitles and audio (#20 in Discussions).
+- Embedded subtitles: FFmpeg failing twice at one point of the file (a torrent without peers, a damaged part) is not started there again on every poll of the player, 4 s apart; a jump elsewhere reads from there.
 
 ## 4.8.2
 
