@@ -119,10 +119,10 @@ function reopenWhenTracksCome() {
   }, 400);
 }
 /* The delay moves the lines the player holds: an addon's, or those the server reads out of the
-   file. Not the tracks a TV's own player draws line by line as it plays (Samsung, Android TV). */
+   file. Not the tracks a TV's own player draws as it plays (Samsung, Android TV, LG's "TV native"). */
 function canDelaySub() {
   if (curSub.indexOf('ext:') === 0) return true;
-  return curSub.indexOf('emb:') === 0 && !v.selectTextTrack;
+  return curSub.indexOf('emb:') === 0 && !v.selectTextTrack && !v.tvTrackOn;
 }
 /* the names of the Style menu's colours (SUB_COLORS) and when Sync by ear heard its line (-1: not yet) */
 var SUB_COLOR_NAMES = [P.white, P.yellow, P.cyan, P.green, P.lightGray],

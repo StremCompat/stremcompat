@@ -2780,6 +2780,12 @@ function stepSubSize(by) {
   subSizeStep = Math.max(0, Math.min(SIZEPCT.length - 1, subSizeStep + by));
   subSize = subSizeOf(subSizeStep);
   keepSetting('subtitleSize', subSizeStep);
+  tvTrackSize();
+}
+/* a track the TV draws itself (v.tvTrackOn) has five sizes: the two smallest of Settings share
+   its smallest, the two biggest its biggest */
+function tvTrackSize() {
+  if (v.tvTrackOn) v.tvTextSize(Math.max(0, Math.min(4, subSizeStep - 1)));
 }
 subColor = lsGet('subsColor', '#ffffff');
 subOutline = lsGet('subsOutlineColor', '#000000');
@@ -2807,7 +2813,7 @@ var subBottom = parseInt(lsGet('subsBottom', '8'), 10) || 8,
 subEl.style.bottom = subBottom + '%';
 var SEEKSTEP = parseInt(lsGet('seekStep', '10'), 10) || 10;
 var EMBMODE = lsGet('embSubsMode', 'server');
-// "server"=our ffmpeg extraction, "native"=TV textTracks
+// "server"=our ffmpeg extraction, "native"=the TV's own player draws the track (LG), else TV textTracks
 var PREVIEW_ON = HAS_MEDIA_TOOLS && lsGet('scrubPreview', 'false') === 'true';
 // the interface language's subtitles when the setting was NEVER configured; a stored "" = user chose Off
 var rawSub = lsGet('subsLang', null);
@@ -3080,8 +3086,16 @@ function ensureEmbTracks() {
     autoEmb();
   });
 }
+/* v.tvTrackOn: the TV is drawing a track of the file itself (video.tvTextTrack), so the player
+   holds no lines */
+function tvTrackOff() {
+  if (!v.tvTrackOn) return;
+  v.tvTrackOn = false;
+  v.tvTextTrack(-1);
+}
 function setExtSub(u) {
   if (v.selectTextTrack) v.selectTextTrack(-1);
+  tvTrackOff();
   curSub = 'ext:' + u;
   trackChosenAt = Date.now();
   embN = -1;
@@ -3191,31 +3205,47 @@ function setPlayerTextTrack(n) {
 }
 function setEmbSub(n, ti) {
   if (v.selectTextTrack) return setPlayerTextTrack(n);
+  tvTrackOff();
   curSub = 'emb:' + n;
   trackChosenAt = Date.now();
-  embN = n;
   cues = [];
   embFirst = false;
   embFailed = false;
   subEl.textContent = '';
-  // Settings: "native" tries the TV's own text track (usually empty on this TV -> falls back)
-  if (EMBMODE === 'native') {
-    var ok = false;
+  if (EMBMODE !== 'native') return readEmbSub(n);
+  /* Settings: "native". Nothing is polled (embN) while the TV is asked; the server reads the
+     track as usual if neither the TV's player nor its text tracks take it */
+  embN = -1;
+  function textTrack() {
     try {
       for (var i = 0; i < v.textTracks.length; i++) v.textTracks[i].mode = 'disabled';
       var tt = v.textTracks[ti || 0];
-      if (tt) {
-        tt.mode = 'showing';
-        ok = true;
-      }
-    } catch (e) {}
-    if (ok) {
+      if (!tt) return false;
+      tt.mode = 'showing';
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  function settle(drawnByTv) {
+    if (curSub !== 'emb:' + n) return;
+    v.tvTrackOn = drawnByTv;
+    tvTrackSize();
+    if (drawnByTv || textTrack()) {
       embFirst = true;
       showToast(P.nativeSubs);
+      releaseSubHold();
       return;
     }
     showToast(P.noNative);
+    readEmbSub(n);
   }
+  if (v.tvTextTrack) v.tvTextTrack(n, settle);
+  else settle(false);
+}
+/* the server reads the track out of the file and the player polls for its lines */
+function readEmbSub(n) {
+  embN = n;
   xhr('/subtitle-start?' + embQS() + '&t=' + (v.currentTime | 0), function (j) {
     if (embN !== n || !j) return;
     if (j.cues && j.cues.length) {
@@ -3256,6 +3286,7 @@ function playerBusy() {
 }
 function subsOff() {
   if (v.selectTextTrack) v.selectTextTrack(-1);
+  tvTrackOff();
   curSub = 'off';
   embN = -1;
   cues = null;
@@ -4385,10 +4416,10 @@ function reopenWhenTracksCome() {
   }, 400);
 }
 /* The delay moves the lines the player holds: an addon's, or those the server reads out of the
-   file. Not the tracks a TV's own player draws line by line as it plays (Samsung, Android TV). */
+   file. Not the tracks a TV's own player draws as it plays (Samsung, Android TV, LG's "TV native"). */
 function canDelaySub() {
   if (curSub.indexOf('ext:') === 0) return true;
-  return curSub.indexOf('emb:') === 0 && !v.selectTextTrack;
+  return curSub.indexOf('emb:') === 0 && !v.selectTextTrack && !v.tvTrackOn;
 }
 /* the names of the Style menu's colours (SUB_COLORS) and when Sync by ear heard its line (-1: not yet) */
 var SUB_COLOR_NAMES = [P.white, P.yellow, P.cyan, P.green, P.lightGray],
