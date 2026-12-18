@@ -1,2 +1,6 @@
+# Every text file is checked out with LF, also on Windows (the CI runs there): the tests read the
+# sources and look for "\n}\n", and the TV packages carry the files as they are on disk.
+* text=auto eol=lf
+*.bat text eol=crlf
 native/*.sh text eol=lf
 native/engine/* text eol=lf
