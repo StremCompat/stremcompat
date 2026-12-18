@@ -4,6 +4,12 @@ What changed in each version, newest first. The full notes of each release are i
 
 ## Unreleased
 
+## 4.8.2
+
+- Side menu: Up and Down only move its focus; OK (or a click) opens the section. Going past a section no longer opens it and builds its page on the way.
+- LG: "TV native" embedded subtitles drawn by the TV's own player through `com.webos.media`, as Stremio's webOS player does (by automatafinito, #8), given the TV's index among the text tracks only, so image subtitles before them no longer point it at another track.
+- Embedded subtitles read by the local server follow the viewer: a jump or a rewind reads from where the video is, what was read is kept, and the rest is read behind it (by automatafinito, #9).
+
 ## 4.8.1
 
 - Stremio profiles as stremio-core reads and opens them: `premiumPrefs.userProfiles` is a map of profile id to its data (4.7.0 expected a list, so the profiles never showed), the owner first, every profile opened with `authenticateProfile` and its PIN, taking that profile's key and user; Stremio's avatars and Gravatar.
