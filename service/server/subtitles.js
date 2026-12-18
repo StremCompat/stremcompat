@@ -343,8 +343,10 @@ function embTracks(u, res) {
 var STORED_FOLDER = path.join(DIR, 'subcache');
 var STORED_MAX_FILES = 40;
 var STORED_MAX_BYTES = 24 * 1024 * 1024;
-var LEAD_IN_SECONDS = 30;
+var LEAD_IN_SECONDS = 5; /* a 4K file reads hardly faster than it plays: a longer lead takes minutes to make up */
 var FAR_AHEAD_SECONDS = 300;
+var SKIP_SECONDS = 30; /* more than this between two polls (4 s apart) is the viewer skipping */
+var SOON_SECONDS = 60; /* an unread part this close ahead of the viewer is read next */
 var ABANDONED_AFTER_MS = 90000;
 
 try {
@@ -403,23 +405,73 @@ function isCurrent(job, worker) {
   return reading === job && job.worker === worker;
 }
 
+/* ---------- what has been read ----------
+   job.read holds the stretches already read, as [from, to] in seconds, in order and apart; `to` is
+   Infinity when the read reached the end of the file. One FFmpeg reads at a time: from where the
+   viewer is to the end, then the parts before, and it only moves when the viewer goes to a part
+   that is not read yet. Going back into a read part needs nothing, and once everything is read
+   the track is whole: every jump finds its lines and the file never has to be read again. */
+function keepStretch(job, from, to) {
+  if (!(to > from)) return;
+  var all = job.read.concat([[from, to]]).sort(function (a, b) {
+    return a[0] - b[0];
+  });
+  job.read = [];
+  all.forEach(function (stretch) {
+    var last = job.read[job.read.length - 1];
+    if (last && stretch[0] <= last[1]) last[1] = Math.max(last[1], stretch[1]);
+    else job.read.push([stretch[0], stretch[1]]);
+  });
+}
+
+/* the first second from `t` on that no finished stretch has; Infinity when all the rest is read */
+function firstUnread(job, t) {
+  job.read.forEach(function (stretch) {
+    if (stretch[0] <= t && t < stretch[1]) t = stretch[1];
+  });
+  return t;
+}
+
+/* the read under way ends at `to`: what the viewer needs next is read, then what is left before */
+function endRun(job, to) {
+  keepStretch(job, job.startedAt, to);
+  job.worker = null;
+  var next = firstUnread(job, Math.max(0, job.playhead - LEAD_IN_SECONDS));
+  if (next === Infinity) next = firstUnread(job, 0);
+  if (next !== Infinity) return readFrom(job, Math.floor(next));
+  job.done = true;
+  job.whole = true;
+  if (!job.cues.length) return;
+  try {
+    var inOrder = job.cues.slice().sort(function (a, b) {
+      return a.s - b.s;
+    });
+    fs.writeFileSync(storedPath(job.key), JSON.stringify({ v: 1, cues: inOrder }));
+    trimStored();
+  } catch (e) {}
+}
+
 function addCues(job, text) {
   parseSrt(text).forEach(function (cue) {
-    /* reading again after a rewind passes over lines it already has */
+    /* how far the read has come, also over lines it already has */
+    job.frontier = Math.max(job.frontier, cue.e);
     var seenKey = cue.s + '|' + cue.t;
     if (job.seen[seenKey]) return;
     job.seen[seenKey] = true;
     job.cues.push(cue);
-    job.frontier = Math.max(job.frontier, cue.e);
   });
 }
 
 function readFrom(job, startAt) {
   job.startedAt = startAt;
+  job.frontier = startAt;
   job.pending = '';
   /* -copyts keeps the film's own timestamps: without it, what comes after -ss may count from the
      seek or from the start depending on the file, and the subtitles drift */
-  var options = (startAt > 0 ? ['-nostdin', '-ss', String(startAt)] : ['-nostdin']).concat([
+  /* the tracks are named in the file's header: FFmpeg need not read on to work them out, which
+     took about 2 s of each start on an LG UM7100 */
+  var quick = ['-nostdin', '-probesize', '200000', '-analyzeduration', '0'];
+  var options = (startAt > 0 ? quick.concat(['-ss', String(startAt)]) : quick).concat([
     '-i',
     localProxy(job.u),
     '-copyts',
@@ -447,6 +499,12 @@ function readFrom(job, startAt) {
     if (end < 0) return;
     addCues(job, job.pending.slice(0, end));
     job.pending = job.pending.slice(end + 2);
+    /* it has reached a part that is already read */
+    var known = firstUnread(job, job.frontier);
+    if (known > job.frontier) {
+      stopWorker(job);
+      endRun(job, known);
+    }
   });
   worker.stderr.on('data', function () {});
   worker.on('error', function () {
@@ -458,14 +516,11 @@ function readFrom(job, startAt) {
     if (!isCurrent(job, worker)) return;
     addCues(job, job.pending);
     job.pending = '';
+    if (code === 0) return endRun(job, Infinity);
     job.worker = null;
+    keepStretch(job, job.startedAt, job.frontier);
     job.done = true;
-    if (code !== 0 && !job.cues.length) job.err = 'ffmpeg failed';
-    if (code !== 0 || job.startedAt > 5 || !job.cues.length) return;
-    try {
-      fs.writeFileSync(storedPath(job.key), JSON.stringify({ v: 1, cues: job.cues }));
-      trimStored();
-    } catch (e) {}
+    if (!job.cues.length) job.err = 'ffmpeg failed';
   });
 }
 
@@ -501,8 +556,9 @@ function embStart(q, res) {
     polledAt: Date.now(),
     worker: null,
     pending: '',
-    rewound: false,
-    jumped: false
+    playhead: playhead,
+    read: [],
+    whole: false
   };
   readFrom(reading, from);
   sendJson(res, { started: true, cues: [], done: false });
@@ -513,23 +569,28 @@ function embCues(q, res) {
   if (!job || job.key !== trackKey(q)) return sendJson(res, { cues: [], done: true, gone: true });
   var playhead = parseFloat(q.t || '0') || 0;
   job.polledAt = Date.now();
-  if (job.startedAt > 5 && playhead > 0 && playhead < job.startedAt - 5 && !job.rewound) {
-    /* the viewer went back before where reading began, even if it has reached the end */
-    job.rewound = true;
+  var skipped = playhead > job.playhead + SKIP_SECONDS;
+  job.playhead = playhead;
+  /* the first second the viewer will need that no finished stretch has. The read under way is
+     left alone while it began before that second and has not fallen far behind it; otherwise,
+     when that second is near, the read moves there (a silence looks like falling behind, hence
+     FAR_AHEAD_SECONDS, unless the viewer has just skipped) */
+  var want = firstUnread(job, Math.max(0, playhead - LEAD_IN_SECONDS));
+  var onIt =
+    !!job.worker && job.startedAt <= want && want <= job.frontier + (skipped ? 0 : FAR_AHEAD_SECONDS);
+  if (!job.whole && want !== Infinity && want - playhead < SOON_SECONDS && !onIt) {
+    if (job.worker) {
+      stopWorker(job);
+      keepStretch(job, job.startedAt, job.frontier);
+    }
     job.done = false;
-    stopWorker(job);
-    readFrom(job, 0);
-  } else if (!job.done && playhead > job.frontier + FAR_AHEAD_SECONDS && !job.jumped) {
-    /* the viewer went far past what has been read */
-    job.jumped = true;
-    stopWorker(job);
-    readFrom(job, Math.max(0, Math.floor(playhead - LEAD_IN_SECONDS)));
+    readFrom(job, Math.floor(want));
   }
   sendJson(res, {
     cues: job.cues.slice(parseInt(q.since || '0', 10) || 0),
     done: job.done,
-    /* a read that began later still has to watch for the viewer going back */
-    final: job.done && (!!job.err || job.startedAt <= 5),
+    /* until the whole track is read, the viewer may still go to a part that is not */
+    final: job.done && (!!job.err || job.whole),
     err: job.err
   });
 }
