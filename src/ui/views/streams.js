@@ -89,7 +89,7 @@ var streamsUI = {
     $('stBest').innerHTML = ICON.bolt + esc(tx('playBest'));
     var at = episodeOfId(vid);
     $('stSub').textContent = (title || '') + (at ? '  ·  ' + tx('cwEpisode', at.season, at.episode) : '');
-    $('stInner').innerHTML = '<div class="stmsg">' + tx('findingSources') + '</div>';
+    showSkeleton($('stInner'), '<div class="stmsg">' + tx('findingSources') + '</div>' + skeletonSources());
     /* the source played last, while the server still has it */
     var q = resumeSearch(id, vid);
     if (q)

@@ -34,6 +34,7 @@
   "ui/board.js",
   "views/boards.js",
   "ui/cards.js",
+  "ui/skeleton.js",
   "views/board-loaders.js",
   "features/trailers.js",
   "data/library-actions.js",

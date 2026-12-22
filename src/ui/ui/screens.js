@@ -38,7 +38,10 @@ function showScr(name) {
   /* the side menu follows the section on screen, also when Back returns to it */
   var section = chipTarget.indexOf(name);
   if (section >= 0) topNav.idx = section;
-  if (name !== 'home') bodyRemove('featured');
+  if (name !== 'home') {
+    bodyRemove('featured');
+    bodyRemove('heroload');
+  }
   if (name === 'cal') {
     bodyAdd('plainboard');
     $('boardTitle').textContent = tx('navCalendar');

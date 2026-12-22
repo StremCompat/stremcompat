@@ -4,6 +4,14 @@ What changed in each version, newest first. The full notes of each release are i
 
 ## Unreleased
 
+## 4.9.3
+
+- What is loading keeps its place in grey (`src/ui/ui/skeleton.js`): Home with the featured title, Discover, search, folders, similar titles, sources, title page, calendar, channels and addon store. It appears after 0.2 s with one slow pulse; pictures fade in over it.
+- Home opens at once, with the rows kept on the TV or their places in grey, instead of after its first catalogs (up to 7 s); also for a profile new to the TV, whose Continue Watching comes in when the account answers. The focus stays on its row and card when a row comes in above.
+- TVs that dropped their motion keep the short fades between screens.
+- Title page: a key pressed while it loaded drew the facts of the title seen before.
+- The ring of the opening screen turns in the light look and on TVs that dropped their motion too (it stood still, as if the app had frozen).
+
 ## 4.9.2
 
 - Sources, language filters: flags an addon labels are read as it labels them (Meteor's audio and subtitle lines, Comet's audio); subtitles count whatever the audio is; about 25 more languages; "Legendado PT-BR" and "LEG" are subtitles, not a dub; "The Italian Job" is not Italian audio.

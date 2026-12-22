@@ -239,7 +239,7 @@ var addonStore = {
         '</div></div></div>';
     }
     if (!this.items.length)
-      html = '<div class="stmsg">' + esc(this.loading ? tx('searching') : tx('storeUnavailable')) + '</div>';
+      html = this.loading ? skeletonStore() : '<div class="stmsg">' + esc(tx('storeUnavailable')) + '</div>';
     $('aGrid').innerHTML = html;
     this.paint();
   },
@@ -249,7 +249,7 @@ var addonStore = {
     var chips = $('aChips').children;
     for (var c = 0; c < chips.length; c++) if (STORE_TYPES[c] === this.type) chips[c].className += ' on';
     var cards = $('aGrid').getElementsByClassName('scard');
-    setF(cards, !off && this.zone === 'grid' ? this.idx : -1);
+    setF(cards, !off && this.zone === 'grid' && this.items.length ? this.idx : -1);
     /* the focused row in view */
     var first = cards[this.idx - (this.idx % 3)],
       y = first ? first.offsetTop - cards[0].offsetTop : 0;

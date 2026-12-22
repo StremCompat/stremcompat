@@ -230,7 +230,7 @@ var disc = {
       this.skip = cached.skip || this.items.length;
       this.ended = !!cached.ended;
       this.renderGrid();
-    } else $('discGrid').innerHTML = '<div class="stmsg">' + tx('searching') + '</div>';
+    } else showSkeleton($('discGrid'), skeletonGrid());
     this.requestPage(0, true, gen);
   },
   requestPage: function (offset, refresh, expectedGen) {

@@ -21,7 +21,7 @@ var channelsView = {
     this.list = [];
     $('tvTitle').textContent = tx('navChannels');
     $('tvMsg').textContent = '';
-    $('tvList').innerHTML = '';
+    showSkeleton($('tvList'), skeletonChannels());
     xhrJson(
       '/app/channels',
       function (j) {
@@ -39,6 +39,7 @@ var channelsView = {
         for (var i = 0; i < cats.length; i++) if (cats[i].id === last) at = i;
         self.catIdx = any ? at : cats.length - 1;
         if (!any) $('tvMsg').textContent = j.empty || '';
+        $('tvList').innerHTML = '';
         self.paintCats();
         self.choose(false);
       },
@@ -156,7 +157,7 @@ var channelsView = {
         '</div></div>';
     }
     if (!this.list.length)
-      html = '<div class="tvempty">' + esc(this.loading ? tx('searching') : tx('noChannels')) + '</div>';
+      html = this.loading ? skeletonChannels() : '<div class="tvempty">' + esc(tx('noChannels')) + '</div>';
     host.innerHTML = html;
     /* a logo that does not load is not asked for again */
     var self = this,

@@ -96,17 +96,16 @@ var folderPage = {
       host.appendChild(c);
       this.els.push(c);
     }
-    if (!tab.items.length)
+    if (!tab.items.length && tab.loading) showSkeleton(host, skeletonGrid());
+    else if (!tab.items.length)
       host.innerHTML =
         '<div class="stmsg">' +
         esc(
-          tab.loading
-            ? tx('searching')
-            : tab.source && tab.source.unavailable
-              ? tab.source.missing
-                ? tx('folderAddonMissing', tab.source.title)
-                : tx('folderSourceUnavailable')
-              : tx('nothingFound')
+          tab.source && tab.source.unavailable
+            ? tab.source.missing
+              ? tx('folderAddonMissing', tab.source.title)
+              : tx('folderSourceUnavailable')
+            : tx('nothingFound')
         ) +
         '</div>';
     this.idx = Math.min(this.idx, Math.max(0, tab.items.length - 1));

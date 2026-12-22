@@ -1,8 +1,7 @@
 // Startup: choose login or Home, restore deep links and start the silent syncs.
 /* ================= boot ================= */
-var HOME_WAIT_MS = 7000,
-  /* back from the player the rows are those kept on the TV; the others come in after */
-  HOME_BACK_WAIT_MS = 1200;
+/* back from the player the rows are those kept on the TV; the others come in after */
+var HOME_BACK_WAIT_MS = 1200;
 /* The native app keeps its data in its own local server and takes this interface's (account,
    library, settings; not the caches) on its first start (server/app-runtime.js takeOver). They
    are handed to this app's server only when they changed, and at most once a day. */
@@ -55,19 +54,16 @@ function boot() {
     window.__SC_BOOT_ERROR__((error && error.message) || String(error), 'BOOT');
   }
 }
-/* A profile seen for the first time on this TV has no library here yet: Home waits for it (as
-   long as Home waits for its rows), so Continue Watching and My list are there when it appears
-   instead of after. */
+/* A profile with no library on this TV (new here, or with nothing saved) opens Home at once too, and
+   Continue Watching and My list come in when the account answers. */
 function startHome() {
   if (allLib().length) return showHome(false);
-  var started = false;
-  function go() {
-    if (started) return;
-    started = true;
-    showHome(true);
-  }
-  pullLib(go);
-  setTimeout(go, HOME_WAIT_MS);
+  showHome(true);
+  pullLib(function () {
+    if (!allLib().length) return;
+    invalidateBoards();
+    if (SCR === 'home') home.rebuild();
+  });
 }
 /* Back from the player: the title page is uncovered with its text and its picture in place (the
    same picture is on the cover), or as it is after `left` looks, about a second */
@@ -116,18 +112,13 @@ function showHome(libraryPulled) {
         window.__SC_VISIBLE_MS__ = Date.now() - performance.timing.navigationStart;
       } catch (e) {}
     };
-    /* Home appears once its first rows are in, and the artwork has had a moment; a title page
-       opened from a link shows at once; slow addons never keep the opening screen past 7 s */
+    /* Home appears at once, with the rows kept on the TV or their places in grey (skeleton.js); back
+       from the player its rows come in under the title's picture */
     if (window.__SC_FROM_PLAYER__ && m) revealTitle(reveal, 14);
-    else if (m || ms) setTimeout(reveal, 120);
-    else {
-      var limit = setTimeout(reveal, window.__SC_FROM_PLAYER__ ? HOME_BACK_WAIT_MS : HOME_WAIT_MS);
-      onHomeFilled = function () {
-        clearTimeout(limit);
-        setTimeout(reveal, window.__SC_FROM_PLAYER__ ? 120 : 350);
-      };
-      if (homeFilled) onHomeFilled();
-    }
+    else if (window.__SC_FROM_PLAYER__ && !homeFilled) {
+      onHomeFilled = reveal;
+      setTimeout(reveal, HOME_BACK_WAIT_MS);
+    } else reveal();
     /* silent account syncs: library (Continue Watching / watched) + addon collection */
     if (!libraryPulled)
       setTimeout(function () {

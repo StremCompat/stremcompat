@@ -456,7 +456,6 @@ var UI_TEXT = {
     libraryButton: 'Library',
     similar: 'Similar',
     similarTo: 'More like {0}',
-    findingSimilar: 'Finding similar titles…',
     nothingFound: 'Nothing found.',
     couldNotLoad: 'Could not load title',
     specials: 'Specials',
@@ -1111,7 +1110,6 @@ var UI_TEXT = {
     libraryButton: 'Biblioteca',
     similar: 'Parecidos',
     similarTo: 'Parecidos com {0}',
-    findingSimilar: 'Buscando títulos parecidos…',
     nothingFound: 'Nada encontrado.',
     couldNotLoad: 'Não foi possível carregar o título',
     specials: 'Especiais',
@@ -4992,9 +4990,9 @@ var COVER_FADE_MS = 260,
   /* a player page that never came: the interface is given back */
   COVER_LIMIT_MS = 12000,
   coverT = null;
-/* the light look and the TVs that dropped their motion change at once */
+/* the light look and the TVs with little memory change at once */
 function stillMotion() {
-  return uiLook() === 'light' || TV_PROFILE.lowMemory || lsRaw('calmMotion', '') === '1';
+  return uiLook() === 'light' || TV_PROFILE.lowMemory;
 }
 function coverGone() {
   var b = $('boot');
@@ -5383,7 +5381,10 @@ function showScr(name) {
   /* the side menu follows the section on screen, also when Back returns to it */
   var section = chipTarget.indexOf(name);
   if (section >= 0) topNav.idx = section;
-  if (name !== 'home') bodyRemove('featured');
+  if (name !== 'home') {
+    bodyRemove('featured');
+    bodyRemove('heroload');
+  }
   if (name === 'cal') {
     bodyAdd('plainboard');
     $('boardTitle').textContent = tx('navCalendar');
@@ -5899,7 +5900,7 @@ function makeBoard(loader) {
     paint: function (all) {
       /* O(2 rows) per move — full repaint only when asked */
       if (this.rowIdx >= this.rows.length) this.rowIdx = Math.max(0, this.rows.length - 1);
-      var atFeatured = this === home && featuredShown();
+      var atFeatured = this === home && (featuredShown() || homeWaiting());
       paintFeatured();
       var focusOn = curBoard() === this && !topNav.active && !atFeatured;
       var settled = this.settleRow();
@@ -5955,6 +5956,7 @@ function makeBoard(loader) {
       var self = this;
       if (this.heroT) clearTimeout(this.heroT);
       this.heroT = setTimeout(function () {
+        if (self === home && homeWaiting()) return;
         if (self === home && featuredShown()) showFeatured();
         else self.heroApply();
       }, 260);
@@ -5969,6 +5971,7 @@ function makeBoard(loader) {
         return;
       }
       this.heroItem = it;
+      bodyRemove('heroload');
       if (it.folder) return this.heroFolder(it);
       var lg = $('heroLogo'),
         tt = $('heroTitle');
@@ -6092,6 +6095,13 @@ function makeBoard(loader) {
     },
     key: function (k) {
       if (this === home && featuredShown()) return featuredKey(k);
+      if (this === home && homeWaiting()) {
+        if (k === 37) return topNav.focus(), true;
+        this.top = false;
+        this.paint(true);
+        this.hero();
+        return true;
+      }
       this.top = false;
       if (this.settleRow() < 0) {
         if (k === 37) topNav.focus();
@@ -6359,7 +6369,7 @@ var disc = {
       this.skip = cached.skip || this.items.length;
       this.ended = !!cached.ended;
       this.renderGrid();
-    } else $('discGrid').innerHTML = '<div class="stmsg">' + tx('searching') + '</div>';
+    } else showSkeleton($('discGrid'), skeletonGrid());
     this.requestPage(0, true, gen);
   },
   requestPage: function (offset, refresh, expectedGen) {
@@ -6812,16 +6822,20 @@ function emptyState(title, hint) {
     '</div></div>'
   );
 }
-/* Static grey cards the size of real ones while a catalog loads, so the board does not
-   jump when it arrives. No images and no animation: nothing to decode or repaint. */
+/* grey cards the size of real ones while a catalog loads (skeleton.js); clearPlaceholders when it came */
 function placeholderCards(row) {
-  var n = Math.min(8, Math.ceil(contentWidth() / (row.wide ? 454 : 288)) + 1);
-  for (var i = 0; i < n; i++) {
+  /* enough to reach the edge of the screen at either size */
+  for (var i = 0; i < 9; i++) {
     var c = document.createElement('div');
     c.className = 'card ph' + (row.wide ? ' wide' : '');
     row.cardsEl.appendChild(c);
   }
+  row.cardsEl.className = 'cards skel';
   row.el.className = 'row in';
+}
+function clearPlaceholders(row) {
+  row.cardsEl.innerHTML = '';
+  row.cardsEl.className = 'cards';
 }
 function buildRow(title, items, wide, label, eager) {
   var row = { title: title, items: items, col: 0, wide: !!wide };
@@ -6844,6 +6858,103 @@ function buildRow(title, items, wide, label, eager) {
   }
   return row;
 }
+// Grey shapes in the place of what is still loading, so a screen opens with its layout and nothing
+// moves when the answer comes. They appear after a moment (misc.css .skel), so a quick answer never
+// flashes them, and one slow pulse of the whole group says the app is working: a single layer for
+// the TV, where a shine crossing each card would be drawn again on every frame.
+function skBar(width, height) {
+  return '<div class="sk" style="width:' + width + ';height:' + height + 'em"></div>';
+}
+function skRepeat(n, html) {
+  return new Array(n + 1).join(html);
+}
+function skGroup(html) {
+  return '<div class="skel">' + html + '</div>';
+}
+/* put in a list that may have been left scrolled */
+function showSkeleton(host, html) {
+  host.innerHTML = html;
+  host.style.transform = host.style.webkitTransform = '';
+}
+/* a grid of posters: Discover, folders, similar titles */
+function skeletonGrid() {
+  return skGroup(skRepeat(18, '<div class="card ph"></div>'));
+}
+/* rows of posters under their titles: the search results */
+function skeletonRows() {
+  return skGroup(
+    skRepeat(
+      2,
+      '<div class="row in"><div class="rowtitle">' +
+        skBar('7em', 1) +
+        '</div><div class="cards">' +
+        skRepeat(7, '<div class="card ph"></div>') +
+        '</div></div>'
+    )
+  );
+}
+function skeletonSources() {
+  return skGroup(
+    skRepeat(
+      5,
+      '<div class="st"><div class="a">' +
+        skBar('36%', 0.9) +
+        skBar('62%', 0.8) +
+        skBar('88%', 0.8) +
+        '</div></div>'
+    )
+  );
+}
+function skeletonStore() {
+  return skGroup(
+    skRepeat(
+      6,
+      '<div class="scard ph"><div class="simg"></div><div class="sbody"><div class="sname">' +
+        skBar('55%', 0.9) +
+        skBar('80%', 0.7) +
+        '</div></div></div>'
+    )
+  );
+}
+/* each line is a group of its own: the list measures its first child (channels.js rowsIn) */
+function skeletonChannels() {
+  return skRepeat(
+    7,
+    '<div class="tvch skel"><div class="tvlogo"></div><div class="tvtext"><div class="tvname">' +
+      skBar('38%', 0.9) +
+      skBar('60%', 0.6) +
+      '</div></div></div>'
+  );
+}
+/* the title page: what its card did not know yet */
+function skeletonTitle(series, known) {
+  if (!known.name) $('dTitle').innerHTML = skGroup(skBar('38%', 1.2));
+  if (!known.description)
+    $('dDesc').innerHTML = skGroup(skBar('96%', 0.8) + skBar('90%', 0.8) + skBar('58%', 0.8));
+  $('dInfo').innerHTML = skGroup(skBar('44%', 0.8) + skBar('32%', 0.8));
+  $('dBtns').innerHTML = skGroup(
+    '<div class="btn sk main"></div>' + skRepeat(4, '<div class="btn sk ico"></div>')
+  );
+  $('dSeasons').style.display = $('dEps').style.display = series ? 'block' : 'none';
+  if (!series) return;
+  $('dSeasons').innerHTML = skGroup(
+    '<span class="schip arrow">&nbsp;</span><span class="schip selector">&nbsp;</span>'
+  );
+  showSkeleton($('dEpsInner'), skGroup(skRepeat(4, '<div class="ep"><div class="th ph"></div></div>')));
+}
+/* A picture that arrives comes in over its grey card, once; the TVs with little memory show it at
+   once. Images do not bubble their load, so it is heard on the way down. */
+document.addEventListener(
+  'load',
+  function (e) {
+    var im = e.target;
+    if (!im || im.tagName !== 'IMG' || im._arrived || TV_PROFILE.lowMemory || im.src === BLANK_IMG) return;
+    if (!/\b(card|fart|th)\b/.test((im.parentNode && im.parentNode.className) || '')) return;
+    im._arrived = true;
+    im.className += ' arrived';
+  },
+  true
+);
 // Row loaders for Home, Discover and Library, and opening a focused item.
 /* When every catalog answered and none has titles, Home says so instead of staying blank,
    and says the TV has no connection when Stremio itself cannot be reached. */
@@ -6867,27 +6978,59 @@ function settleBoardMessage(board) {
     paintBoardMessage(board);
   });
 }
-/* The opening screen stays until Home has its first rows (boot.js), so Home appears once,
-   filled, instead of empty rows that fill in and blink. */
-var homeFilled = false,
+/* Whether Home has its first rows. Until then the featured titles keep their place in grey
+   (spotlight.js homeWaiting), for HOME_FILL_MS at most: a slow first addon does not hold the others. */
+var HOME_FILL_MS = 4000,
+  homeFilled = false,
+  homeFillT = null,
   onHomeFilled = null;
 function markHomeFilled() {
   if (homeFilled) return;
   homeFilled = true;
+  if (homeFillT) clearTimeout(homeFillT);
   if (onHomeFilled) onHomeFilled();
+}
+function limitHomeFill() {
+  if (homeFilled || homeFillT) return;
+  homeFillT = setTimeout(function () {
+    markHomeFilled();
+    if (curBoard() !== home) return;
+    home.paint(true);
+    home.hero();
+  }, HOME_FILL_MS);
+}
+/* what tells a row from the others when a board is built again */
+function rowKey(row) {
+  return ((row.catalog && row.catalog.key) || '') + '|' + row.title;
+}
+/* The focus stays on the row and card it was on: Continue Watching, coming in above, moves the
+   others down. */
+function restoreRowFocus(board, before, index) {
+  var key = before[index] && rowKey(before[index]),
+    cols = {};
+  board.rowIdx = Math.min(index, board.rows.length - 1);
+  before.forEach(function (row) {
+    cols[rowKey(row)] = row.col;
+  });
+  board.rows.forEach(function (row, i) {
+    if (rowKey(row) === key) board.rowIdx = i;
+    row.col = Math.min(cols[rowKey(row)] || 0, Math.max(0, row.items.length - 1));
+  });
 }
 /* generic catalog-backed board loader (rows fill in asynchronously, cache-first) */
 function loadCatalogRows(board, defs, includeCW, keepFocus) {
   var oldRow = board.rowIdx,
-    oldCols = [],
+    before = board.rows || [],
     loadGen = (board._loadGen || 0) + 1;
   board._loadGen = loadGen;
   board.empty = false;
   var waiting = defs.length,
     firstRows = Math.min(3, defs.length),
     started = Date.now();
-  if (board === home && !firstRows) markHomeFilled();
-  if (keepFocus) for (var i0 = 0; i0 < board.rows.length; i0++) oldCols.push(board.rows[i0].col);
+  if (board === home) {
+    if (!firstRows) markHomeFilled();
+    limitHomeFill();
+  }
   board.rows = [];
   function reveal(row, delay) {
     if (keepFocus) {
@@ -6923,13 +7066,13 @@ function loadCatalogRows(board, defs, includeCW, keepFocus) {
       row.catalog = def;
       board.rows.push(row);
       /* only the rows that start on screen get placeholders; a rebuild keeps its rows */
-      if (!keepFocus && di < 3) placeholderCards(row);
+      if ((!keepFocus || !homeFilled) && di < 3) placeholderCards(row);
       else row.el.style.display = 'none';
       getCatalogUrl(def.url, def.key, def.type, function (items, cached) {
         if (board._loadGen !== loadGen) return; /* ignore callbacks from a superseded rebuild */
-        /* A row already shown from the cache keeps it once Home is on screen: the fresher
-           list is saved for the next start instead of redrawing the row under the viewer. */
-        if (!cached && row.fromCache && homeFilled && row.items.length) return;
+        /* A row already shown from the cache keeps it: the fresher list is saved for the next start
+           instead of redrawing the row under the viewer. */
+        if (!cached && row.fromCache && row.items.length) return;
         row.fromCache = !!cached;
         if (!row.answered) {
           row.answered = true;
@@ -6944,7 +7087,7 @@ function loadCatalogRows(board, defs, includeCW, keepFocus) {
             return x.id !== def.skip;
           });
         row.items = items.slice(0);
-        row.cardsEl.innerHTML = '';
+        clearPlaceholders(row);
         row.cardEls = [];
         for (var i = 0; i < items.length; i++) {
           var cd = makeCard(items[i], false, false, false);
@@ -6970,11 +7113,8 @@ function loadCatalogRows(board, defs, includeCW, keepFocus) {
       });
     })(defs[d], d);
   if (!waiting) settleBoardMessage(board);
-  if (keepFocus) {
-    board.rowIdx = Math.min(oldRow, board.rows.length - 1);
-    for (var j = 0; j < board.rows.length && j < oldCols.length; j++)
-      board.rows[j].col = Math.min(oldCols[j] || 0, Math.max(0, board.rows[j].items.length - 1));
-  } else board.rowIdx = 0;
+  if (keepFocus) restoreRowFocus(board, before, oldRow);
+  else board.rowIdx = 0;
 }
 /* the last card of a catalog row opens the whole catalog in Discover */
 function addSeeAll(row, def) {
@@ -7039,7 +7179,8 @@ function loadLibraryRows(board) {
 }
 /* rows the server lays out ({ title, items }) */
 function loadServerRows(board, path, key) {
-  board.rows = [];
+  board.rows = [buildRow('\u00a0', [], false), buildRow('\u00a0', [], false)];
+  board.rows.forEach(placeholderCards);
   xhrJson(
     path,
     function (j) {
@@ -8319,10 +8460,7 @@ var similar = {
     this.idx = 0;
     $('simTitle').textContent = tx('similar');
     var host = $('simGrid');
-    host.innerHTML =
-      '<div style="font-size:27px;color:rgba(255,255,255,.55);padding:40px">' +
-      tx('findingSimilar') +
-      '</div>';
+    showSkeleton(host, skeletonGrid());
     getMeta(p.type, p.id, function (m) {
       if (SCR !== 'sim' || self.gen !== gen) return;
       var nm = (m && m.name) || p.name || '';
@@ -8827,13 +8965,13 @@ var detail = {
      paint() can reveal the previous title while the replacement is still loading. */
     $('dLogo').style.display = 'none';
     $('dLogo').src = BLANK_IMG;
-    $('dBtns').innerHTML = '';
-    $('dSeasons').style.display = 'none';
-    $('dEps').style.display = 'none';
+    bodyRemove('series-episode');
+    $('dBtns').style.display = $('dInfo').style.display = 'block';
     /* What the card knew is drawn at once, as Stremio and Nuvio open a title, instead of an empty
        page until the addon answers; the rest fills in when it does. */
     var known = p.preview || lsJson(PRE + this.id);
     if (known) this.paintHead(known);
+    skeletonTitle(this.type === 'series', known || {});
     var self = this;
     getMeta(this.type, this.id, function (m) {
       if (SCR !== 'detail' || detail.id !== p.id) return;
@@ -8906,6 +9044,8 @@ var detail = {
   },
   render: function () {
     var m = this.meta;
+    /* the grey lines of a synopsis go also when there is none */
+    if (!descPages.text) $('dDesc').innerHTML = '';
     this.paintHead(m);
     var people = m.cast && m.cast.length ? m.cast : m.director || [];
     var info = people.length ? '<div>' + esc(people.slice(0, 4).join(', ')) + '</div>' : '';
@@ -9125,6 +9265,8 @@ var detail = {
     ytPlay(t, 'beta#detail/' + this.type + '/' + this.id);
   },
   paint: function () {
+    /* still loading: the grey shapes stay */
+    if (!this.meta) return;
     setF(this.btnEls, this.zone === 'btns' ? this.btnIdx : -1);
     $('dSeasons').style.display = this.series ? 'block' : 'none';
     $('dEps').style.display = this.series ? 'block' : 'none';
@@ -10633,7 +10775,7 @@ var streamsUI = {
     $('stBest').innerHTML = ICON.bolt + esc(tx('playBest'));
     var at = episodeOfId(vid);
     $('stSub').textContent = (title || '') + (at ? '  ·  ' + tx('cwEpisode', at.season, at.episode) : '');
-    $('stInner').innerHTML = '<div class="stmsg">' + tx('findingSources') + '</div>';
+    showSkeleton($('stInner'), '<div class="stmsg">' + tx('findingSources') + '</div>' + skeletonSources());
     /* the source played last, while the server still has it */
     var q = resumeSearch(id, vid);
     if (q)
@@ -11327,6 +11469,7 @@ var search = {
       self = this,
       got = 0;
     $('sHint').textContent = tx('searching');
+    showSkeleton(host, skeletonRows());
     this.paint();
     function add(title, items) {
       got++;
@@ -11351,6 +11494,7 @@ var search = {
         }
         var row = buildRow(title, slim, false, true, false);
         row.el.className = 'row in';
+        if (!self.rows.length) host.innerHTML = '';
         self.rows.push(row);
         host.appendChild(row.el);
       }
@@ -12056,7 +12200,7 @@ var addonStore = {
         '</div></div></div>';
     }
     if (!this.items.length)
-      html = '<div class="stmsg">' + esc(this.loading ? tx('searching') : tx('storeUnavailable')) + '</div>';
+      html = this.loading ? skeletonStore() : '<div class="stmsg">' + esc(tx('storeUnavailable')) + '</div>';
     $('aGrid').innerHTML = html;
     this.paint();
   },
@@ -12066,7 +12210,7 @@ var addonStore = {
     var chips = $('aChips').children;
     for (var c = 0; c < chips.length; c++) if (STORE_TYPES[c] === this.type) chips[c].className += ' on';
     var cards = $('aGrid').getElementsByClassName('scard');
-    setF(cards, !off && this.zone === 'grid' ? this.idx : -1);
+    setF(cards, !off && this.zone === 'grid' && this.items.length ? this.idx : -1);
     /* the focused row in view */
     var first = cards[this.idx - (this.idx % 3)],
       y = first ? first.offsetTop - cards[0].offsetTop : 0;
@@ -12158,7 +12302,7 @@ var channelsView = {
     this.list = [];
     $('tvTitle').textContent = tx('navChannels');
     $('tvMsg').textContent = '';
-    $('tvList').innerHTML = '';
+    showSkeleton($('tvList'), skeletonChannels());
     xhrJson(
       '/app/channels',
       function (j) {
@@ -12176,6 +12320,7 @@ var channelsView = {
         for (var i = 0; i < cats.length; i++) if (cats[i].id === last) at = i;
         self.catIdx = any ? at : cats.length - 1;
         if (!any) $('tvMsg').textContent = j.empty || '';
+        $('tvList').innerHTML = '';
         self.paintCats();
         self.choose(false);
       },
@@ -12293,7 +12438,7 @@ var channelsView = {
         '</div></div>';
     }
     if (!this.list.length)
-      html = '<div class="tvempty">' + esc(this.loading ? tx('searching') : tx('noChannels')) + '</div>';
+      html = this.loading ? skeletonChannels() : '<div class="tvempty">' + esc(tx('noChannels')) + '</div>';
     host.innerHTML = html;
     /* a logo that does not load is not asked for again */
     var self = this,
@@ -12453,17 +12598,16 @@ var folderPage = {
       host.appendChild(c);
       this.els.push(c);
     }
-    if (!tab.items.length)
+    if (!tab.items.length && tab.loading) showSkeleton(host, skeletonGrid());
+    else if (!tab.items.length)
       host.innerHTML =
         '<div class="stmsg">' +
         esc(
-          tab.loading
-            ? tx('searching')
-            : tab.source && tab.source.unavailable
-              ? tab.source.missing
-                ? tx('folderAddonMissing', tab.source.title)
-                : tx('folderSourceUnavailable')
-              : tx('nothingFound')
+          tab.source && tab.source.unavailable
+            ? tab.source.missing
+              ? tx('folderAddonMissing', tab.source.title)
+              : tx('folderSourceUnavailable')
+            : tx('nothingFound')
         ) +
         '</div>';
     this.idx = Math.min(this.idx, Math.max(0, tab.items.length - 1));
@@ -13943,13 +14087,36 @@ function featuredItems() {
 function featuredShown() {
   return home.top && SCR === 'home' && uiLook() !== 'light' && featuredItems().length > 2;
 }
+/* Home is on screen before its first catalog: the featured titles (in the light look, the first row)
+   keep their place in grey, so the focus and the rows do not move when they come. Any key but Left
+   takes the focus to what there is already. */
+function homeWaiting() {
+  if (!home.top || SCR !== 'home' || homeFilled) return false;
+  for (var r = 0; r < home.rows.length; r++) {
+    var row = home.rows[r],
+      ready = home.rowReady(row);
+    if (ready && uiLook() === 'light') return false;
+    if (!row.catalog) continue;
+    if (!row.answered) return true;
+    if (ready && row.items.length > 2) return false;
+  }
+  return false;
+}
 function featuredItem() {
   return featuredItems()[featured.at] || null;
 }
 function paintFeatured() {
-  var on = featuredShown();
-  if (on) bodyAdd('featured');
+  var on = featuredShown(),
+    waiting = homeWaiting();
+  if (on || (waiting && uiLook() !== 'light')) bodyAdd('featured');
   else bodyRemove('featured');
+  if (waiting) bodyAdd('heroload');
+  /* the grey title leaves when the real one is drawn (board.js heroApply), or there is none */ else if (
+    home.heroItem ||
+    SCR !== 'home' ||
+    !home.focusedItem()
+  )
+    bodyRemove('heroload');
   var host = $('heroDots');
   host.innerHTML = '';
   if (!on) return;
@@ -14345,9 +14512,8 @@ keepRunRecord(
 );
 // Startup: choose login or Home, restore deep links and start the silent syncs.
 /* ================= boot ================= */
-var HOME_WAIT_MS = 7000,
-  /* back from the player the rows are those kept on the TV; the others come in after */
-  HOME_BACK_WAIT_MS = 1200;
+/* back from the player the rows are those kept on the TV; the others come in after */
+var HOME_BACK_WAIT_MS = 1200;
 /* The native app keeps its data in its own local server and takes this interface's (account,
    library, settings; not the caches) on its first start (server/app-runtime.js takeOver). They
    are handed to this app's server only when they changed, and at most once a day. */
@@ -14400,19 +14566,16 @@ function boot() {
     window.__SC_BOOT_ERROR__((error && error.message) || String(error), 'BOOT');
   }
 }
-/* A profile seen for the first time on this TV has no library here yet: Home waits for it (as
-   long as Home waits for its rows), so Continue Watching and My list are there when it appears
-   instead of after. */
+/* A profile with no library on this TV (new here, or with nothing saved) opens Home at once too, and
+   Continue Watching and My list come in when the account answers. */
 function startHome() {
   if (allLib().length) return showHome(false);
-  var started = false;
-  function go() {
-    if (started) return;
-    started = true;
-    showHome(true);
-  }
-  pullLib(go);
-  setTimeout(go, HOME_WAIT_MS);
+  showHome(true);
+  pullLib(function () {
+    if (!allLib().length) return;
+    invalidateBoards();
+    if (SCR === 'home') home.rebuild();
+  });
 }
 /* Back from the player: the title page is uncovered with its text and its picture in place (the
    same picture is on the cover), or as it is after `left` looks, about a second */
@@ -14461,18 +14624,13 @@ function showHome(libraryPulled) {
         window.__SC_VISIBLE_MS__ = Date.now() - performance.timing.navigationStart;
       } catch (e) {}
     };
-    /* Home appears once its first rows are in, and the artwork has had a moment; a title page
-       opened from a link shows at once; slow addons never keep the opening screen past 7 s */
+    /* Home appears at once, with the rows kept on the TV or their places in grey (skeleton.js); back
+       from the player its rows come in under the title's picture */
     if (window.__SC_FROM_PLAYER__ && m) revealTitle(reveal, 14);
-    else if (m || ms) setTimeout(reveal, 120);
-    else {
-      var limit = setTimeout(reveal, window.__SC_FROM_PLAYER__ ? HOME_BACK_WAIT_MS : HOME_WAIT_MS);
-      onHomeFilled = function () {
-        clearTimeout(limit);
-        setTimeout(reveal, window.__SC_FROM_PLAYER__ ? 120 : 350);
-      };
-      if (homeFilled) onHomeFilled();
-    }
+    else if (window.__SC_FROM_PLAYER__ && !homeFilled) {
+      onHomeFilled = reveal;
+      setTimeout(reveal, HOME_BACK_WAIT_MS);
+    } else reveal();
     /* silent account syncs: library (Continue Watching / watched) + addon collection */
     if (!libraryPulled)
       setTimeout(function () {

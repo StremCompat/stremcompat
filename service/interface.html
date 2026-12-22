@@ -176,7 +176,7 @@ body.plainboard #rowsClip{top:150px}
 .card.folder.f-poster,#rows .card.folder.f-poster{width:232px;height:348px}
 .card.folder.f-square,#rows .card.folder.f-square{width:232px;height:232px}
 .card.folder.f-wide,#rows .card.folder.f-wide{width:412px;height:232px}
-.card.ph{background:rgba(255,255,255,.055)}
+.card.ph{background:rgba(255,255,255,.085)}
 .pbar{position:absolute;left:14px;right:14px;bottom:12px;height:6px;border-radius:3px;background:rgba(255,255,255,.28);overflow:hidden}
 .pbar div{height:100%;background:#fff}
 .cwlabel .sub{margin-top:3px;font-size:21px;font-weight:400;color:rgba(255,255,255,.76);overflow:hidden;text-overflow:ellipsis}
@@ -916,8 +916,36 @@ body.lite .card.folder.f .fart{box-shadow:0 0 0 4px #fff!important}
 #boot.back:before{content:"";position:absolute;top:0;left:0;right:0;bottom:0;background:radial-gradient(ellipse at center,rgba(10,10,11,.5),rgba(10,10,11,.93))}
 #boot .bspin{position:absolute;top:50%;left:50%;width:30px;height:30px;margin:74px 0 0 -18px;border:3px solid rgba(255,255,255,.16);border-top-color:rgba(255,255,255,.75);border-radius:50%;opacity:0}
 #boot.slow .bspin{opacity:1;-webkit-animation:bspin 1s linear infinite;animation:bspin 1s linear infinite}
+/* What stays where motion is off. A ring or grey shapes that stand still look like a frozen app; and a
+   TV that only could not keep up (calm) keeps the fades of whole layers, which cost it little. */
+body.calm .skel,body.lite .skel{-webkit-animation:skIn .25s .2s both,skPulse 1.1s .5s ease-in-out infinite alternate!important;animation:skIn .25s .2s both,skPulse 1.1s .5s ease-in-out infinite alternate!important}
+body.calm:not(.lowmem) .scr.on{-webkit-animation:scrIn .18s ease!important;animation:scrIn .18s ease!important}
+body.calm:not(.lowmem) #boot,body.calm:not(.lowmem) #bg{-webkit-transition:opacity .25s ease!important;transition:opacity .25s ease!important}
+body.calm #boot.slow .bspin,body.lite #boot.slow .bspin{-webkit-animation:bspin 1s linear infinite!important;animation:bspin 1s linear infinite!important}
 @-webkit-keyframes bspin{to{-webkit-transform:rotate(360deg)}}
 @keyframes bspin{to{transform:rotate(360deg)}}
+/* what is still loading (ui/skeleton.js) */
+.skel{-webkit-animation:skIn .25s .2s both,skPulse 1.1s .5s ease-in-out infinite alternate;animation:skIn .25s .2s both,skPulse 1.1s .5s ease-in-out infinite alternate}
+@-webkit-keyframes skIn{from{opacity:0}to{opacity:1}}
+@keyframes skIn{from{opacity:0}to{opacity:1}}
+@-webkit-keyframes skPulse{from{opacity:1}to{opacity:.5}}
+@keyframes skPulse{from{opacity:1}to{opacity:.5}}
+.sk{border-radius:.3em;background:rgba(255,255,255,.12)}
+.sk+.sk{margin-top:.55em}
+.btn.sk{margin-top:0;border-radius:32px}
+.btn.sk.main{width:240px}
+.ep .th.ph{background:rgba(255,255,255,.085)}
+.ep .th.ph:after{display:none}
+.card img.arrived,.ep .th img.arrived{-webkit-animation:scrIn .22s ease;animation:scrIn .22s ease}
+/* Home before its first catalog: the featured title in grey, where it will be */
+#heroSkel{display:none;position:absolute;top:70px;left:176px;width:36%;font-size:28px}
+body.heroload #heroSkel{display:block}
+body.heroload #hero{visibility:hidden}
+body.featured #heroSkel{top:340px;width:46%}
+#heroSkel .sk{height:.8em;width:74%}
+#heroSkel .sk:first-child{height:3.6em;width:58%;margin-bottom:.9em}
+#heroSkel .sk:nth-child(2){width:36%}
+@media(max-height:800px){#heroSkel{top:44px;left:112px;font-size:19px}body.featured #heroSkel{top:224px}.btn.sk.main{width:160px}}
 /* faded official Stremio logo shown where cover art would be (Settings + empty Search) */
 #logobg{position:fixed;top:0;left:0;right:0;height:74%;background:url(/logo.png) center 32%/196px no-repeat;opacity:0;transition:opacity .5s ease;z-index:0}
 #logobg.on{opacity:.09}
@@ -946,6 +974,7 @@ body.lite .card.folder.f .fart{box-shadow:0 0 0 4px #fff!important}
 <!-- Home and Library share the cinematic hero/rows layer. Discover has its own grid. -->
 <div class="scr" id="scrBoard">
   <div id="hero"><img id="heroLogo"><div id="heroTitle"></div><div id="heroGenres"></div><div id="heroMeta"></div><div id="heroDesc"></div><div id="heroCast"></div><div id="heroBtn"></div><div id="heroDots"></div></div>
+  <div id="heroSkel" class="skel"><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>
   <div id="boardTitle"></div>
   <div id="rowsClip"><div id="rows"></div></div>
   <div id="boardMsg"></div>

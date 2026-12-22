@@ -177,11 +177,11 @@ async function main() {
     fs.writeFileSync(output.replace(/\.png$/i, '-board.png'), Buffer.from(boardShot.data, 'base64'));
     await protocol.call('Runtime.evaluate', { expression: "(function(){function key(code){var e=document.createEvent('Event');e.initEvent('keydown',true,true);e.keyCode=code;document.dispatchEvent(e);}document.getElementById('chipDisc').click();key(39);key(39);key(13);key(40);key(13);})()" });
     for (var discoverWait = 0; discoverWait < 25; discoverWait++) {
-      var discoverReady = await protocol.call('Runtime.evaluate', { expression: "document.querySelectorAll('#discGrid .card').length", returnByValue: true });
+      var discoverReady = await protocol.call('Runtime.evaluate', { expression: "document.querySelectorAll('#discGrid .card:not(.ph)').length", returnByValue: true });
       if (discoverReady.result.value >= 10) break;
       await delay(120);
     }
-    var discoverView = await protocol.call('Runtime.evaluate', { expression: "(function(){var filters=document.querySelectorAll('#discFilters .fchip'),cards=document.querySelectorAll('#discGrid .card'),rail=document.getElementById('chipDisc'),clock=document.getElementById('clock'),clip=document.getElementById('discGridClip').getBoundingClientRect(),card=cards[0]&&cards[0].getBoundingClientRect();return JSON.stringify({screen:document.getElementById('scrDisc').className,board:document.getElementById('scrBoard').className,filters:filters.length,cards:cards.length,catalog:filters[1]&&filters[1].textContent,railWidth:rail.getBoundingClientRect().width,clock:!!clock,card:card?{top:card.top,bottom:card.bottom}:null,clip:{top:clip.top,bottom:clip.bottom}});})()", returnByValue: true });
+    var discoverView = await protocol.call('Runtime.evaluate', { expression: "(function(){var filters=document.querySelectorAll('#discFilters .fchip'),cards=document.querySelectorAll('#discGrid .card:not(.ph)'),rail=document.getElementById('chipDisc'),clock=document.getElementById('clock'),clip=document.getElementById('discGridClip').getBoundingClientRect(),card=cards[0]&&cards[0].getBoundingClientRect();return JSON.stringify({screen:document.getElementById('scrDisc').className,board:document.getElementById('scrBoard').className,filters:filters.length,cards:cards.length,catalog:filters[1]&&filters[1].textContent,railWidth:rail.getBoundingClientRect().width,clock:!!clock,card:card?{top:card.top,bottom:card.bottom}:null,clip:{top:clip.top,bottom:clip.bottom}});})()", returnByValue: true });
     var discoverState = JSON.parse(discoverView.result.value);
     assert.ok(/\bon\b/.test(discoverState.screen || ''), 'Discover does not use its independent screen: ' + JSON.stringify(discoverState));
     assert.ok(!/\bon\b/.test(discoverState.board), 'Home board remained visible behind Discover.');
@@ -192,8 +192,8 @@ async function main() {
     assert.ok(discoverState.card && discoverState.card.top >= discoverState.clip.top && discoverState.card.bottom <= height, 'Discover card is clipped.');
     assert.strictEqual(discoverState.catalog, 'Catalog 1', 'Discover did not select a synchronized addon catalog.');
     await protocol.call('Runtime.evaluate', { expression: "(function(){function key(code){var e=document.createEvent('Event');e.initEvent('keydown',true,true);e.keyCode=code;document.dispatchEvent(e);}key(40);key(40);key(40);})()" });
-    for (var pageWait = 0; pageWait < 20; pageWait++) {var pageReady = await protocol.call('Runtime.evaluate', { expression: "document.querySelectorAll('#discGrid .card').length", returnByValue: true });if (pageReady.result.value > 20) break;await delay(120);}
-    var pagedEval = await protocol.call('Runtime.evaluate', { expression: "document.querySelectorAll('#discGrid .card').length", returnByValue: true });
+    for (var pageWait = 0; pageWait < 20; pageWait++) {var pageReady = await protocol.call('Runtime.evaluate', { expression: "document.querySelectorAll('#discGrid .card:not(.ph)').length", returnByValue: true });if (pageReady.result.value > 20) break;await delay(120);}
+    var pagedEval = await protocol.call('Runtime.evaluate', { expression: "document.querySelectorAll('#discGrid .card:not(.ph)').length", returnByValue: true });
     assert.ok(pagedEval.result.value > 20, 'Discover did not request the next addon catalog page near the end of the grid.');
     await protocol.call('Runtime.evaluate', { expression: "(function(){function key(code){var e=document.createEvent('Event');e.initEvent('keydown',true,true);e.keyCode=code;document.dispatchEvent(e);}key(38);key(38);key(38);key(37);})()" });
     var discoverShot = await protocol.call('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false });

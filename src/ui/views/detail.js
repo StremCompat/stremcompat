@@ -60,13 +60,13 @@ var detail = {
      paint() can reveal the previous title while the replacement is still loading. */
     $('dLogo').style.display = 'none';
     $('dLogo').src = BLANK_IMG;
-    $('dBtns').innerHTML = '';
-    $('dSeasons').style.display = 'none';
-    $('dEps').style.display = 'none';
+    bodyRemove('series-episode');
+    $('dBtns').style.display = $('dInfo').style.display = 'block';
     /* What the card knew is drawn at once, as Stremio and Nuvio open a title, instead of an empty
        page until the addon answers; the rest fills in when it does. */
     var known = p.preview || lsJson(PRE + this.id);
     if (known) this.paintHead(known);
+    skeletonTitle(this.type === 'series', known || {});
     var self = this;
     getMeta(this.type, this.id, function (m) {
       if (SCR !== 'detail' || detail.id !== p.id) return;
@@ -139,6 +139,8 @@ var detail = {
   },
   render: function () {
     var m = this.meta;
+    /* the grey lines of a synopsis go also when there is none */
+    if (!descPages.text) $('dDesc').innerHTML = '';
     this.paintHead(m);
     var people = m.cast && m.cast.length ? m.cast : m.director || [];
     var info = people.length ? '<div>' + esc(people.slice(0, 4).join(', ')) + '</div>' : '';
@@ -358,6 +360,8 @@ var detail = {
     ytPlay(t, 'beta#detail/' + this.type + '/' + this.id);
   },
   paint: function () {
+    /* still loading: the grey shapes stay */
+    if (!this.meta) return;
     setF(this.btnEls, this.zone === 'btns' ? this.btnIdx : -1);
     $('dSeasons').style.display = this.series ? 'block' : 'none';
     $('dEps').style.display = this.series ? 'block' : 'none';

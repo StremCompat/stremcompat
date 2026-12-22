@@ -6,9 +6,9 @@ var COVER_FADE_MS = 260,
   /* a player page that never came: the interface is given back */
   COVER_LIMIT_MS = 12000,
   coverT = null;
-/* the light look and the TVs that dropped their motion change at once */
+/* the light look and the TVs with little memory change at once */
 function stillMotion() {
-  return uiLook() === 'light' || TV_PROFILE.lowMemory || lsRaw('calmMotion', '') === '1';
+  return uiLook() === 'light' || TV_PROFILE.lowMemory;
 }
 function coverGone() {
   var b = $('boot');

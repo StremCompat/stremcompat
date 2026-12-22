@@ -15,10 +15,7 @@ var similar = {
     this.idx = 0;
     $('simTitle').textContent = tx('similar');
     var host = $('simGrid');
-    host.innerHTML =
-      '<div style="font-size:27px;color:rgba(255,255,255,.55);padding:40px">' +
-      tx('findingSimilar') +
-      '</div>';
+    showSkeleton(host, skeletonGrid());
     getMeta(p.type, p.id, function (m) {
       if (SCR !== 'sim' || self.gen !== gen) return;
       var nm = (m && m.name) || p.name || '';

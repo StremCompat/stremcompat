@@ -76,7 +76,7 @@ body.plainboard #rowsClip{top:150px}
 .card.folder.f-poster,#rows .card.folder.f-poster{width:232px;height:348px}
 .card.folder.f-square,#rows .card.folder.f-square{width:232px;height:232px}
 .card.folder.f-wide,#rows .card.folder.f-wide{width:412px;height:232px}
-.card.ph{background:rgba(255,255,255,.055)}
+.card.ph{background:rgba(255,255,255,.085)}
 .pbar{position:absolute;left:14px;right:14px;bottom:12px;height:6px;border-radius:3px;background:rgba(255,255,255,.28);overflow:hidden}
 .pbar div{height:100%;background:#fff}
 .cwlabel .sub{margin-top:3px;font-size:21px;font-weight:400;color:rgba(255,255,255,.76);overflow:hidden;text-overflow:ellipsis}

@@ -258,14 +258,28 @@ var firstRun = run(emptyStorage(), 'scrLogin', null, 'en-US');
   var ctx = {
     window: {}, $: el, BLANK_IMG: '', SCR: 'detail', Image: function () {},
     getMeta: function () {}, heroMetaHtml: function (m) { return 'meta:' + m.releaseInfo; }, esc: function (t) { return t; },
-    setBg: function (u) { ctx.bg = u; }, bgOf: function () { return ''; }
+    setBg: function (u) { ctx.bg = u; }, bgOf: function () { return ''; }, bodyRemove: function () {}, TV_PROFILE: {},
+    document: { addEventListener: function (n, f) { ctx.arrived = f; } }
   };
-  vm.runInNewContext(['ui/text-pages.js', 'views/detail.js'].map(function (f) { return fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', f), 'utf8'); }).join('\n'), ctx);
+  vm.runInNewContext(['ui/text-pages.js', 'ui/skeleton.js', 'views/detail.js'].map(function (f) { return fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', f), 'utf8'); }).join('\n'), ctx);
   ctx.detail.enter({ type: 'series', id: 'tt9', preview: { name: 'Quiet Signal', releaseInfo: '2014', description: 'Plot.', background: 'https://x/bg.jpg' } });
   assert.strictEqual(els.dTitle.textContent, 'Quiet Signal', 'the title page stayed empty until its metadata came');
   assert.strictEqual(els.dDesc.textContent, 'Plot.', 'the synopsis the card knew was not shown');
   assert.strictEqual(els.dMeta.innerHTML, 'meta:2014', 'the line of facts the card knew was not shown');
   assert.strictEqual(ctx.bg, 'https://x/bg.jpg', 'the picture the card knew was not put behind');
+  /* what it did not know keeps its place in grey, and keys meanwhile do not draw the title before */
+  assert.ok(/skel/.test(els.dBtns.innerHTML) && /skel/.test(els.dEpsInner.innerHTML) && els.dEps.style.display === 'block', 'the buttons and episodes still loading have no place');
+  assert.ok(!/skel/.test(els.dDesc.innerHTML), 'the synopsis the card knew was covered in grey');
+  ctx.detail.baseMeta = 'another title';
+  ctx.detail.paint();
+  assert.strictEqual(els.dMeta.innerHTML, 'meta:2014', 'a key while loading drew the title seen before');
+  ctx.detail.enter({ type: 'movie', id: 'tt8', preview: { name: 'No plot yet' } });
+  assert.ok(/skel/.test(els.dDesc.innerHTML) && els.dEps.style.display === 'none', 'a film still loading has no grey synopsis, or has episodes');
+  /* a picture comes in over its card once, never the blank one */
+  var picture = { tagName: 'IMG', src: 'x', className: '', parentNode: { className: 'card' } };
+  ctx.arrived({ target: picture });
+  ctx.arrived({ target: picture });
+  assert.strictEqual(picture.className, ' arrived', 'a picture did not come in once');
 })();
 /* the titles of anime catalogs: who describes them, in what form, and the page when nobody does */
 (function () {
@@ -277,7 +291,7 @@ var firstRun = run(emptyStorage(), 'scrLogin', null, 'en-US');
       window: {}, SCR: 'detail', PRE: 'lib_', UI_LANG: language || 'en', CIN: 'https://cinemeta', TV_PROFILE: {}, BLANK_IMG: '', ICON: {}, LIVE_TYPES: [],
       Image: function () {}, setTimeout: function () { return 1; }, clearTimeout: function () {}, kept: kept, asked: asked, els: els,
       $: function (id) { return els[id] || (els[id] = element(id)); },
-      document: { createElement: function (tag) { return element(tag); }, documentElement: { clientHeight: 1080 } },
+      document: { createElement: function (tag) { return element(tag); }, addEventListener: function () {}, documentElement: { clientHeight: 1080 } },
       lsJson: function (k) { return kept[k] ? JSON.parse(kept[k]) : null; }, lsRaw: function (k, d) { return d; },
       lsSet: function (k, v) { kept[k] = JSON.stringify(v); },
       remoteAddons: function () { return addons || []; }, addons: function () { return addons || []; }, addonQueryFor: function () { return ''; },
@@ -290,7 +304,7 @@ var firstRun = run(emptyStorage(), 'scrLogin', null, 'en-US');
       hasRetryRequest: function () { return false; }, hasNextSourcePreference: function () { return false; },
       firstUnwatched: function (se) { return se[0] && se[0].eps[0].id; }, streamsUI: { show: function (t, i, v) { ctx.shown = v; } }
     };
-    vm.runInNewContext(['service/server/title-ids.js', 'src/shared/stream-addons.js', 'src/ui/data/meta.js', 'src/ui/data/episodes.js', 'src/ui/ui/text-pages.js', 'src/ui/views/detail.js', 'src/ui/views/detail-episodes.js'].map(read).join('\n'), ctx);
+    vm.runInNewContext(['service/server/title-ids.js', 'src/shared/stream-addons.js', 'src/ui/data/meta.js', 'src/ui/data/episodes.js', 'src/ui/ui/text-pages.js', 'src/ui/ui/skeleton.js', 'src/ui/views/detail.js', 'src/ui/views/detail-episodes.js'].map(read).join('\n'), ctx);
     ctx.labels = function () { return ctx.detail.btnEls.map(function (b) { return b.innerHTML.replace(/<[^>]*>/g, '').replace('undefined', ''); }).join(','); };
     return ctx;
   }
@@ -745,6 +759,7 @@ assert.strictEqual(matchNext([{ addon:'Torrentio',quality:'1080p',title:'x.rar',
           { catalog: {}, answered: false, items: [] },
           { catalog: {}, answered: true, items: [title('a'), title('b'), title('c'), { more: true }] }
         ],
+        rowReady: function (row) { return row.items.length > 0; }, focusedItem: function () { return ctx.featuredItem(); },
         paint: function () {}, hero: function () {}, heroApply: function (it) { applied.push(it.id); }
       }
     };
@@ -753,8 +768,19 @@ assert.strictEqual(matchNext([{ addon:'Torrentio',quality:'1080p',title:'x.rar',
   }
   var t = load(false);
   assert.strictEqual(t.ctx.featuredShown(), false, 'a catalog still loading was passed over');
+  t.ctx.paintFeatured();
+  assert.ok(t.ctx.homeWaiting() && /featured/.test(t.body.className) && /heroload/.test(t.body.className), 'the featured titles have no place while their catalog loads');
+  t.ctx.home.top = false;
+  assert.strictEqual(t.ctx.homeWaiting(), false, 'a key did not give the rows already there');
+  t.ctx.home.top = true;
+  t.ctx.homeFilled = true;
+  assert.strictEqual(t.ctx.homeWaiting(), false, 'a slow first catalog held Home');
+  t.ctx.homeFilled = false;
   t.ctx.home.rows[2].answered = true;
   assert.strictEqual(t.ctx.featuredShown(), true, 'the featured titles did not wait for the first catalog');
+  t.ctx.home.heroItem = {};
+  t.ctx.paintFeatured();
+  assert.ok(!/heroload/.test(t.body.className), 'the grey title stayed over the real one');
   assert.deepStrictEqual(t.ctx.featuredItems().map(function (it) { return it.id; }), ['a', 'b', 'c'], 'Continue watching, My list or See all were featured');
   t.ctx.featuredKey(39);
   assert.strictEqual(t.applied.pop(), 'b', 'Right did not show the next title');
@@ -955,5 +981,20 @@ run(emptyStorage(), 'scrLogin', { lgEmail: true, lgPass: true });
   start(store, 12000).fire('visibilitychange', true);
   assert.strictEqual(start(store, 13000).told.length, 0, 'an app ended in the background passed for one that ended in use');
   assert.strictEqual(start(store, 900000).told.length, 0, 'an old record passed for an end just now');
+})();
+/* Continue Watching coming in above moves the rows down: the focus stays on its row and card */
+(function () {
+  var ctx = {};
+  vm.createContext(ctx);
+  var loaders = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'views', 'board-loaders.js'), 'utf8');
+  vm.runInContext(loaders.slice(loaders.indexOf('function rowKey'), loaders.indexOf('/* generic catalog-backed board loader')), ctx);
+  function row(title, key, col, n) { return { title: title, catalog: key && { key: key }, col: col, items: new Array(n) }; }
+  var before = [row('Popular', 'a', 0, 9), row('Popular', 'b', 4, 9)];
+  var board = { rows: [row('Continue', '', 0, 1), row('Popular', 'a', 0, 9), row('Popular', 'b', 0, 9)] };
+  ctx.restoreRowFocus(board, before, 1);
+  assert.ok(board.rowIdx === 2 && board.rows[2].col === 4, 'the library coming in took the focus to another row');
+  board = { rows: [row('Popular', 'a', 0, 9)] };
+  ctx.restoreRowFocus(board, before, 1);
+  assert.strictEqual(board.rowIdx, 0, 'a row that is gone left the focus outside the list');
 })();
 console.log('OK: Chromium 38 startup keeps English as the fallback, persists Brazilian Portuguese and reaches login or home.');

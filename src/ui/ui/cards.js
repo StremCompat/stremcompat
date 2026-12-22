@@ -214,16 +214,20 @@ function emptyState(title, hint) {
     '</div></div>'
   );
 }
-/* Static grey cards the size of real ones while a catalog loads, so the board does not
-   jump when it arrives. No images and no animation: nothing to decode or repaint. */
+/* grey cards the size of real ones while a catalog loads (skeleton.js); clearPlaceholders when it came */
 function placeholderCards(row) {
-  var n = Math.min(8, Math.ceil(contentWidth() / (row.wide ? 454 : 288)) + 1);
-  for (var i = 0; i < n; i++) {
+  /* enough to reach the edge of the screen at either size */
+  for (var i = 0; i < 9; i++) {
     var c = document.createElement('div');
     c.className = 'card ph' + (row.wide ? ' wide' : '');
     row.cardsEl.appendChild(c);
   }
+  row.cardsEl.className = 'cards skel';
   row.el.className = 'row in';
+}
+function clearPlaceholders(row) {
+  row.cardsEl.innerHTML = '';
+  row.cardsEl.className = 'cards';
 }
 function buildRow(title, items, wide, label, eager) {
   var row = { title: title, items: items, col: 0, wide: !!wide };

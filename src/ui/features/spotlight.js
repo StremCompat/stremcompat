@@ -37,13 +37,36 @@ function featuredItems() {
 function featuredShown() {
   return home.top && SCR === 'home' && uiLook() !== 'light' && featuredItems().length > 2;
 }
+/* Home is on screen before its first catalog: the featured titles (in the light look, the first row)
+   keep their place in grey, so the focus and the rows do not move when they come. Any key but Left
+   takes the focus to what there is already. */
+function homeWaiting() {
+  if (!home.top || SCR !== 'home' || homeFilled) return false;
+  for (var r = 0; r < home.rows.length; r++) {
+    var row = home.rows[r],
+      ready = home.rowReady(row);
+    if (ready && uiLook() === 'light') return false;
+    if (!row.catalog) continue;
+    if (!row.answered) return true;
+    if (ready && row.items.length > 2) return false;
+  }
+  return false;
+}
 function featuredItem() {
   return featuredItems()[featured.at] || null;
 }
 function paintFeatured() {
-  var on = featuredShown();
-  if (on) bodyAdd('featured');
+  var on = featuredShown(),
+    waiting = homeWaiting();
+  if (on || (waiting && uiLook() !== 'light')) bodyAdd('featured');
   else bodyRemove('featured');
+  if (waiting) bodyAdd('heroload');
+  /* the grey title leaves when the real one is drawn (board.js heroApply), or there is none */ else if (
+    home.heroItem ||
+    SCR !== 'home' ||
+    !home.focusedItem()
+  )
+    bodyRemove('heroload');
   var host = $('heroDots');
   host.innerHTML = '';
   if (!on) return;

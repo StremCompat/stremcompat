@@ -21,27 +21,59 @@ function settleBoardMessage(board) {
     paintBoardMessage(board);
   });
 }
-/* The opening screen stays until Home has its first rows (boot.js), so Home appears once,
-   filled, instead of empty rows that fill in and blink. */
-var homeFilled = false,
+/* Whether Home has its first rows. Until then the featured titles keep their place in grey
+   (spotlight.js homeWaiting), for HOME_FILL_MS at most: a slow first addon does not hold the others. */
+var HOME_FILL_MS = 4000,
+  homeFilled = false,
+  homeFillT = null,
   onHomeFilled = null;
 function markHomeFilled() {
   if (homeFilled) return;
   homeFilled = true;
+  if (homeFillT) clearTimeout(homeFillT);
   if (onHomeFilled) onHomeFilled();
+}
+function limitHomeFill() {
+  if (homeFilled || homeFillT) return;
+  homeFillT = setTimeout(function () {
+    markHomeFilled();
+    if (curBoard() !== home) return;
+    home.paint(true);
+    home.hero();
+  }, HOME_FILL_MS);
+}
+/* what tells a row from the others when a board is built again */
+function rowKey(row) {
+  return ((row.catalog && row.catalog.key) || '') + '|' + row.title;
+}
+/* The focus stays on the row and card it was on: Continue Watching, coming in above, moves the
+   others down. */
+function restoreRowFocus(board, before, index) {
+  var key = before[index] && rowKey(before[index]),
+    cols = {};
+  board.rowIdx = Math.min(index, board.rows.length - 1);
+  before.forEach(function (row) {
+    cols[rowKey(row)] = row.col;
+  });
+  board.rows.forEach(function (row, i) {
+    if (rowKey(row) === key) board.rowIdx = i;
+    row.col = Math.min(cols[rowKey(row)] || 0, Math.max(0, row.items.length - 1));
+  });
 }
 /* generic catalog-backed board loader (rows fill in asynchronously, cache-first) */
 function loadCatalogRows(board, defs, includeCW, keepFocus) {
   var oldRow = board.rowIdx,
-    oldCols = [],
+    before = board.rows || [],
     loadGen = (board._loadGen || 0) + 1;
   board._loadGen = loadGen;
   board.empty = false;
   var waiting = defs.length,
     firstRows = Math.min(3, defs.length),
     started = Date.now();
-  if (board === home && !firstRows) markHomeFilled();
-  if (keepFocus) for (var i0 = 0; i0 < board.rows.length; i0++) oldCols.push(board.rows[i0].col);
+  if (board === home) {
+    if (!firstRows) markHomeFilled();
+    limitHomeFill();
+  }
   board.rows = [];
   function reveal(row, delay) {
     if (keepFocus) {
@@ -77,13 +109,13 @@ function loadCatalogRows(board, defs, includeCW, keepFocus) {
       row.catalog = def;
       board.rows.push(row);
       /* only the rows that start on screen get placeholders; a rebuild keeps its rows */
-      if (!keepFocus && di < 3) placeholderCards(row);
+      if ((!keepFocus || !homeFilled) && di < 3) placeholderCards(row);
       else row.el.style.display = 'none';
       getCatalogUrl(def.url, def.key, def.type, function (items, cached) {
         if (board._loadGen !== loadGen) return; /* ignore callbacks from a superseded rebuild */
-        /* A row already shown from the cache keeps it once Home is on screen: the fresher
-           list is saved for the next start instead of redrawing the row under the viewer. */
-        if (!cached && row.fromCache && homeFilled && row.items.length) return;
+        /* A row already shown from the cache keeps it: the fresher list is saved for the next start
+           instead of redrawing the row under the viewer. */
+        if (!cached && row.fromCache && row.items.length) return;
         row.fromCache = !!cached;
         if (!row.answered) {
           row.answered = true;
@@ -98,7 +130,7 @@ function loadCatalogRows(board, defs, includeCW, keepFocus) {
             return x.id !== def.skip;
           });
         row.items = items.slice(0);
-        row.cardsEl.innerHTML = '';
+        clearPlaceholders(row);
         row.cardEls = [];
         for (var i = 0; i < items.length; i++) {
           var cd = makeCard(items[i], false, false, false);
@@ -124,11 +156,8 @@ function loadCatalogRows(board, defs, includeCW, keepFocus) {
       });
     })(defs[d], d);
   if (!waiting) settleBoardMessage(board);
-  if (keepFocus) {
-    board.rowIdx = Math.min(oldRow, board.rows.length - 1);
-    for (var j = 0; j < board.rows.length && j < oldCols.length; j++)
-      board.rows[j].col = Math.min(oldCols[j] || 0, Math.max(0, board.rows[j].items.length - 1));
-  } else board.rowIdx = 0;
+  if (keepFocus) restoreRowFocus(board, before, oldRow);
+  else board.rowIdx = 0;
 }
 /* the last card of a catalog row opens the whole catalog in Discover */
 function addSeeAll(row, def) {
@@ -193,7 +222,8 @@ function loadLibraryRows(board) {
 }
 /* rows the server lays out ({ title, items }) */
 function loadServerRows(board, path, key) {
-  board.rows = [];
+  board.rows = [buildRow('\u00a0', [], false), buildRow('\u00a0', [], false)];
+  board.rows.forEach(placeholderCards);
   xhrJson(
     path,
     function (j) {

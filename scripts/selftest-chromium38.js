@@ -410,6 +410,39 @@ async function main() {
       'Back navigation raised an exception: ' + JSON.stringify(protocol.exceptions)
     );
 
+    /* the ring of the opening screen turns with every look, also without motion */
+    async function ringAngles(look) {
+      await protocol.call('Runtime.evaluate', {
+        expression:
+          "(function(){var b=document.getElementById('boot'),c=document.body;window.__ring__=window.__ring__||[b.className,b.style.display,c.className];c.className=window.__ring__[2].replace(/\\b(calm|lite)\\b/g,'')+' " +
+          look +
+          "';b.className='slow';b.style.display='block';})()"
+      });
+      var angles = [];
+      for (var turn = 0; turn < 3; turn++) {
+        await delay(130);
+        var angle = await protocol.call('Runtime.evaluate', {
+          expression:
+            "(function(){var s=getComputedStyle(document.querySelector('#boot .bspin'));return s.transform||s.webkitTransform;})()",
+          returnByValue: true
+        });
+        angles.push(angle.result.value);
+      }
+      return angles;
+    }
+    var looks = ['', 'calm', 'lite'];
+    for (var look = 0; look < looks.length; look++) {
+      var angles = await ringAngles(looks[look]);
+      assert.ok(
+        angles[0] !== angles[1] && angles[1] !== angles[2],
+        'the opening ring stands still (' + (looks[look] || 'standard') + '): ' + angles.join(' ')
+      );
+    }
+    await protocol.call('Runtime.evaluate', {
+      expression:
+        "(function(){var b=document.getElementById('boot'),r=window.__ring__;b.className=r[0];b.style.display=r[1];document.body.className=r[2];})()"
+    });
+
     /* every source is kept, but the list draws its rows a block at a time as the focus goes down */
     var rowsEval = await protocol.call('Runtime.evaluate', {
       expression:

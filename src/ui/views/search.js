@@ -212,6 +212,7 @@ var search = {
       self = this,
       got = 0;
     $('sHint').textContent = tx('searching');
+    showSkeleton(host, skeletonRows());
     this.paint();
     function add(title, items) {
       got++;
@@ -236,6 +237,7 @@ var search = {
         }
         var row = buildRow(title, slim, false, true, false);
         row.el.className = 'row in';
+        if (!self.rows.length) host.innerHTML = '';
         self.rows.push(row);
         host.appendChild(row.el);
       }

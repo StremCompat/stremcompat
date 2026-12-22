@@ -115,7 +115,7 @@ function makeBoard(loader) {
     paint: function (all) {
       /* O(2 rows) per move — full repaint only when asked */
       if (this.rowIdx >= this.rows.length) this.rowIdx = Math.max(0, this.rows.length - 1);
-      var atFeatured = this === home && featuredShown();
+      var atFeatured = this === home && (featuredShown() || homeWaiting());
       paintFeatured();
       var focusOn = curBoard() === this && !topNav.active && !atFeatured;
       var settled = this.settleRow();
@@ -171,6 +171,7 @@ function makeBoard(loader) {
       var self = this;
       if (this.heroT) clearTimeout(this.heroT);
       this.heroT = setTimeout(function () {
+        if (self === home && homeWaiting()) return;
         if (self === home && featuredShown()) showFeatured();
         else self.heroApply();
       }, 260);
@@ -185,6 +186,7 @@ function makeBoard(loader) {
         return;
       }
       this.heroItem = it;
+      bodyRemove('heroload');
       if (it.folder) return this.heroFolder(it);
       var lg = $('heroLogo'),
         tt = $('heroTitle');
@@ -308,6 +310,13 @@ function makeBoard(loader) {
     },
     key: function (k) {
       if (this === home && featuredShown()) return featuredKey(k);
+      if (this === home && homeWaiting()) {
+        if (k === 37) return topNav.focus(), true;
+        this.top = false;
+        this.paint(true);
+        this.hero();
+        return true;
+      }
       this.top = false;
       if (this.settleRow() < 0) {
         if (k === 37) topNav.focus();
