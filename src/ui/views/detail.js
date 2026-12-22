@@ -7,6 +7,11 @@ var detail = {
   type: '',
   id: '',
   vid: null,
+  /* it has episodes to choose from; a title without them plays `film` */
+  series: false,
+  film: '',
+  /* no addon described it: what the card knew stands in for the details */
+  failed: false,
   zone: 'btns',
   btnIdx: 0,
   btnEls: [],
@@ -36,6 +41,11 @@ var detail = {
     this.zone = 'btns';
     this.btnIdx = 0;
     this.meta = null;
+    this.series = false;
+    this.failed = false;
+    this.film = p.id || this.id;
+    this.btnEls = [];
+    this.btnActs = [];
     this.watchedMap = {};
     this.episodeMode = 'season';
     this.seasonIdx = 0;
@@ -55,15 +65,14 @@ var detail = {
     $('dEps').style.display = 'none';
     /* What the card knew is drawn at once, as Stremio and Nuvio open a title, instead of an empty
        page until the addon answers; the rest fills in when it does. */
-    if (p.preview) this.paintHead(p.preview);
+    var known = p.preview || lsJson(PRE + this.id);
+    if (known) this.paintHead(known);
     var self = this;
     getMeta(this.type, this.id, function (m) {
-      if (!m) {
-        toast(tx('couldNotLoad'));
-        return;
-      }
       if (SCR !== 'detail' || detail.id !== p.id) return;
+      if (!m) return self.notDescribed(p, known || {});
       self.meta = m;
+      self.type = titleType(self.type, m);
       self.render();
       self.loadWatched();
       var keepId = self.currentEpisode() && self.currentEpisode().id;
@@ -74,6 +83,23 @@ var detail = {
         self.paint();
       });
     });
+  },
+  /* No addon answered for this title: by its IMDb id when the catalog gave one, else the page of
+     what is known, with a way to ask again (it was left empty, with nothing to press) */
+  notDescribed: function (p, known) {
+    if (!isImdb(this.id) && isImdb(known.imdb_id))
+      return this.enter({ type: this.type, id: known.imdb_id, preview: known, restored: p.restored });
+    this.failed = true;
+    this.meta = {
+      name: known.name,
+      poster: known.poster,
+      background: known.background,
+      logo: known.logo,
+      imdb_id: known.imdb_id,
+      releaseInfo: known.releaseInfo,
+      description: known.description || tx('couldNotLoad')
+    };
+    this.render();
   },
   /* the name or logo, the line of facts, the synopsis and the picture behind */
   paintHead: function (m) {
@@ -129,11 +155,13 @@ var detail = {
     this.btnActs = [];
     var self = this;
     this.loadWatched();
-    if (this.type === 'series') this.buildSeasons();
+    this.series = this.type === 'series' && !!(m.videos && m.videos.length);
+    this.film = filmVideo(this.id, m);
+    if (this.series) this.buildSeasons();
     /* Series: the episode to land on is the deep-linked one, then the one in progress,
        then the first released one not watched. */
     var av = null;
-    if (this.type === 'series') {
+    if (this.series) {
       var lib = lsJson(PRE + this.id);
       av =
         this.vid ||
@@ -144,30 +172,34 @@ var detail = {
     /* The first button continues or starts what the viewer most likely wants, in one press:
        "Continue S2 E5 · 12 min left", "Play S1 E9" or, for a film, "Continue · 48 min left". */
     var resume = resumeInfoFor(this.id),
-      primary = resume && (this.type !== 'series' || !av || resume.videoId === av) ? resume : null;
+      primary = resume && (!this.series || !av || resume.videoId === av) ? resume : null;
+    if (this.failed)
+      this.addBtn(tx('retry'), function () {
+        self.enter({ type: self.type, id: self.id, vid: self.vid, preview: m.name ? m : null });
+      });
     if (primary)
       this.addBtn(resumeLabel(primary), function () {
         self.playFrom(primary);
       });
-    else if (this.type === 'series' && av) {
+    else if (this.series && av) {
       var first = { videoId: av, upNext: true };
       this.addBtn(resumeLabel(first), function () {
         self.openStreams(av);
       });
     }
-    var bestFirst = simpleMode() && !primary && this.type !== 'series';
-    if (bestFirst) this.addBestBtn(this.id, m.name);
+    var bestFirst = simpleMode() && !primary && !this.series;
+    if (bestFirst) this.addBestBtn(this.film, m.name);
     /* the whole source list; in Simple it is the one way to it */
-    if (this.type !== 'series')
+    if (!this.series)
       this.addBtn(
         tx(simpleMode() ? 'sourcesButton' : 'watch'),
         function () {
-          self.openSourceList(self.id);
+          self.openSourceList(self.film);
         },
         primary || simpleMode() ? ICON.similar : ''
       );
     /* straight to the best source, without the list */
-    var bestVid = this.type === 'series' ? av : this.id;
+    var bestVid = this.series ? av : this.film;
     if (bestVid && !bestFirst) this.addBestBtn(bestVid, m.name);
     var hasTr = (m.trailers && m.trailers.length) || (m.trailerStreams && m.trailerStreams.length);
     if (hasTr)
@@ -178,13 +210,14 @@ var detail = {
         },
         ICON.trailer
       );
-    this.addBtn(
-      tx('similar'),
-      function () {
-        goScr('sim', { type: self.type, id: self.id, name: m.name });
-      },
-      ICON.grid
-    );
+    if (!this.failed)
+      this.addBtn(
+        tx('similar'),
+        function () {
+          goScr('sim', { type: self.type, id: self.id, name: m.name });
+        },
+        ICON.grid
+      );
     this.libBtn = this.addBtn(
       this.inLib() ? tx('inLibrary') : tx('libraryButton'),
       function () {
@@ -193,7 +226,7 @@ var detail = {
       this.inLib() ? ICON.check : ICON.plus
     );
     this.paint();
-    if (this.type === 'series') {
+    if (this.series) {
       if (av) {
         /* the list scrolls to that episode while the focus stays on the first button */
         this.selectEpisode(av, true);
@@ -209,16 +242,16 @@ var detail = {
       }
     }
     /* the player asked for another source after this one failed */
-    var retryVid = this.type === 'series' ? av : this.id;
+    var retryVid = this.series ? av : this.film;
     if (retryVid && hasRetryRequest(this.id, retryVid))
       setTimeout(function () {
         if (SCR === 'detail' && !streamsUI.open) self.openStreams(retryVid);
       }, 250);
-    else if (this.type !== 'series' && !this.restored && !primary) {
+    else if (this.type !== 'series' && !this.failed && !this.restored && !primary) {
       /* a new film opens its sources; one in progress, or one the viewer just came back
          from, waits on its Continue / Watch buttons instead */
       setTimeout(function () {
-        if (SCR === 'detail' && detail.meta === m && !streamsUI.open) self.openStreams(self.id);
+        if (SCR === 'detail' && detail.meta === m && !streamsUI.open) self.openStreams(self.film);
       }, 250);
     }
   },
@@ -326,9 +359,8 @@ var detail = {
   },
   paint: function () {
     setF(this.btnEls, this.zone === 'btns' ? this.btnIdx : -1);
-    var isSeries = this.type === 'series';
-    $('dSeasons').style.display = isSeries ? 'block' : 'none';
-    $('dEps').style.display = isSeries ? 'block' : 'none';
+    $('dSeasons').style.display = this.series ? 'block' : 'none';
+    $('dEps').style.display = this.series ? 'block' : 'none';
     for (var i = 0; i < this.seasonEls.length; i++) {
       var base = this.seasonEls[i].className.replace(/ ?\bcur\b/g, '').replace(/ ?\bf\b/g, '');
       this.seasonEls[i].className =
@@ -403,8 +435,8 @@ var detail = {
         var a = this.btnActs[this.btnIdx];
         if (a) a();
       } else if (k === 40) {
-        if (this.type === 'series' && this.seasons.length) this.zone = 'seasons';
-        else this.openStreams(this.id);
+        if (this.series) this.zone = 'seasons';
+        else if (this.meta && !this.failed) this.openStreams(this.film);
       } /* movie: Down re-opens the streams panel */
       this.paint();
       return true;

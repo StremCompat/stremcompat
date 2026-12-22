@@ -84,6 +84,8 @@ function featuredKey(k) {
     else moveFeatured(-1);
   } else if (k === 40) {
     home.top = false;
+    /* the first row with titles, not the one that happened to be ready first while they loaded */
+    home.rowIdx = 0;
     home.paint();
     home.hero();
   } else if (k === 13) {

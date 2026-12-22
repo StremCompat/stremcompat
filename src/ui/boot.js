@@ -1,6 +1,8 @@
 // Startup: choose login or Home, restore deep links and start the silent syncs.
 /* ================= boot ================= */
-var HOME_WAIT_MS = 7000;
+var HOME_WAIT_MS = 7000,
+  /* back from the player the rows are those kept on the TV; the others come in after */
+  HOME_BACK_WAIT_MS = 1200;
 /* The native app keeps its data in its own local server and takes this interface's (account,
    library, settings; not the caches) on its first start (server/app-runtime.js takeOver). They
    are handed to this app's server only when they changed, and at most once a day. */
@@ -67,6 +69,14 @@ function startHome() {
   pullLib(go);
   setTimeout(go, HOME_WAIT_MS);
 }
+/* Back from the player: the title page is uncovered with its text and its picture in place (the
+   same picture is on the cover), or as it is after `left` looks, about a second */
+function revealTitle(reveal, left) {
+  if (!left || (detail.meta && $('bg').className === 'on')) return reveal();
+  setTimeout(function () {
+    revealTitle(reveal, left - 1);
+  }, 70);
+}
 function showHome(libraryPulled) {
   try {
     var h = location.hash || '';
@@ -99,7 +109,7 @@ function showHome(libraryPulled) {
       revealed = true;
       window.__SC_BOOT_DONE__ = true;
       window.__SC_PHASE__('READY');
-      $('boot').style.display = 'none';
+      hideCover();
       setupPanel.maybeShow();
       /* shown by Settings > Diagnostics: from opening this page to Home on screen */
       try {
@@ -108,12 +118,13 @@ function showHome(libraryPulled) {
     };
     /* Home appears once its first rows are in, and the artwork has had a moment; a title page
        opened from a link shows at once; slow addons never keep the opening screen past 7 s */
-    if (m || ms) setTimeout(reveal, 120);
+    if (window.__SC_FROM_PLAYER__ && m) revealTitle(reveal, 14);
+    else if (m || ms) setTimeout(reveal, 120);
     else {
-      var limit = setTimeout(reveal, HOME_WAIT_MS);
+      var limit = setTimeout(reveal, window.__SC_FROM_PLAYER__ ? HOME_BACK_WAIT_MS : HOME_WAIT_MS);
       onHomeFilled = function () {
         clearTimeout(limit);
-        setTimeout(reveal, 350);
+        setTimeout(reveal, window.__SC_FROM_PLAYER__ ? 120 : 350);
       };
       if (homeFilled) onHomeFilled();
     }

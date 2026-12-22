@@ -6,6 +6,7 @@
   "core/storage.js",
   "../shared/strings.js",
   "../shared/watch-state.js",
+  "../../service/server/title-ids.js",
   "../shared/stream-addons.js",
   "../shared/source-info.js",
   "data/artwork.js",

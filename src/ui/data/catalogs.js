@@ -84,6 +84,7 @@ function discoverCatalogInfo(cat) {
       if (x.options && x.options.length) genreOptions = x.options.slice(0);
     }
   }
+  if (!genreOptions.length && cat && cat.genres) genreOptions = cat.genres.slice(0);
   if (cat && cat.extraRequired && cat.extraRequired.length)
     for (var er = 0; er < cat.extraRequired.length; er++)
       if (cat.extraRequired[er] !== 'genre') blocked = true;
@@ -457,6 +458,7 @@ function discoverCatalogs(type) {
       seen[key] = true;
       out.push({
         label: catalogName(cat.name) || man.name || String(cat.id),
+        addon: man.name || '',
         type: type,
         id: String(cat.id),
         base: base,
@@ -467,6 +469,14 @@ function discoverCatalogs(type) {
       });
     }
   }
+  /* catalogs of the same name (Popular, Trending) say whose they are */
+  var names = {};
+  out.forEach(function (c) {
+    names[c.label] = (names[c.label] || 0) + 1;
+  });
+  out.forEach(function (c) {
+    if (names[c.label] > 1 && c.addon && c.addon !== c.label) c.label += '  ·  ' + c.addon;
+  });
   if (!out.length && (type === 'movie' || type === 'series')) {
     out.push({
       label: tx('popular'),
@@ -525,6 +535,18 @@ function discoverPageUrl(cat, genre, offset) {
     (cat.query || '')
   );
 }
+/* what is kept of a title of a catalog: enough for its card, and for its page while (or when no)
+   addon describes it */
+function catalogItem(m, type) {
+  return {
+    id: m.id,
+    type: m.type || type,
+    name: m.name,
+    poster: m.poster,
+    background: m.background,
+    imdb_id: m.imdb_id
+  };
+}
 var CATALOG_FAILED_MS = 3 * 60 * 1000,
   catalogFailedAt = {};
 function getCatalogUrl(url, key, type, cb) {
@@ -565,7 +587,7 @@ function getCatalogUrl(url, key, type, cb) {
     var slim = [];
     for (var i = 0; i < Math.min(metas.length, TV_PROFILE.catalogCap); i++) {
       var m = metas[i];
-      slim.push({ id: m.id, type: m.type || type, name: m.name, poster: m.poster, background: m.background });
+      slim.push(catalogItem(m, type));
     }
     var same = cached && cached.items && JSON.stringify(cached.items) === JSON.stringify(slim);
     lsSet(ck, { v: 2, t: Date.now(), items: slim });

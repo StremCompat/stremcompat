@@ -1,7 +1,7 @@
 // Stremio's watched-episodes field (state.watched), read and written like stremio-core.
 
 var zlib = require('zlib');
-var { cinemeta } = require('./config');
+var { metaUrl } = require('./config');
 var { fetchJson } = require('./http-util');
 
 /* Format "<anchor video id>:<anchor length>:<base64 zlib bytes>". Bit i is
@@ -98,7 +98,7 @@ function rememberedVideos(id) {
 }
 function seriesVideos(id, cb) {
   if (videoCache[id]) return cb(videoCache[id]);
-  fetchJson(cinemeta() + '/meta/series/' + encodeURIComponent(id) + '.json', function (j) {
+  fetchJson(metaUrl('series', id), function (j) {
     var videos = j && j.meta && j.meta.videos;
     rememberVideos(id, videos);
     cb(videos || null);

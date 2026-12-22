@@ -115,10 +115,8 @@ var cwMenu = {
     this.it = it;
     var self = this;
     var sub = it.type === 'series' ? tx('seriesOne') : tx('movie');
-    if ((it.cw || it.episode) && it.videoId && it.videoId.indexOf(':') > 0) {
-      var pp = it.videoId.split(':');
-      sub = tx('seasonEpisode', pp[pp.length - 2], pp[pp.length - 1]);
-    }
+    var at = it.cw || it.episode ? episodeOfId(it.videoId) : null;
+    if (at) sub = tx('seasonEpisode', at.season, at.episode);
     this.begin(it.name, sub);
     function add(ic, lb, fn) {
       self.add(ic, lb, fn);

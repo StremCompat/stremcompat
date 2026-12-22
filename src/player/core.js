@@ -49,6 +49,10 @@ function setArt(host, u) {
 }
 // ---- loading art is embedded server-side (no flash): show logo+backdrop now ----
 if (BG) load.style.backgroundImage = 'url("' + BG + '")';
+/* the interface opens under the same picture, however this page is left (ui/opening.js) */
+try {
+  sessionStorage.setItem('coverArt', '1' + BG);
+} catch (e) {}
 var bufArt = document.getElementById('bufart');
 if (LOGO) {
   setArt(document.getElementById('tlogo'), LOGO);

@@ -87,9 +87,8 @@ var streamsUI = {
     $('stLang').style.display = 'none';
     $('stBest').style.display = 'none';
     $('stBest').innerHTML = ICON.bolt + esc(tx('playBest'));
-    $('stSub').textContent =
-      (title || '') +
-      (vid && vid.indexOf(':') > 0 ? '  ·  T' + vid.split(':')[1] + ' E' + vid.split(':')[2] : '');
+    var at = episodeOfId(vid);
+    $('stSub').textContent = (title || '') + (at ? '  ·  ' + tx('cwEpisode', at.season, at.episode) : '');
     $('stInner').innerHTML = '<div class="stmsg">' + tx('findingSources') + '</div>';
     /* the source played last, while the server still has it */
     var q = resumeSearch(id, vid);

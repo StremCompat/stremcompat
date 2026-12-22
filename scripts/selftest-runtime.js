@@ -398,6 +398,7 @@ function nuvioTests() {
       process.env.HOME = home;
       process.env.SC_NUVIO_URL = base;
       process.env.SC_CINEMETA_URL = base;
+      process.env.SC_ANIME_URL = base;
       var modulePath = path.join(root, 'service', 'server', 'nuvio-account.js');
       delete require.cache[require.resolve(modulePath)];
       var nuvio = require(modulePath);
@@ -588,6 +589,7 @@ function nuvioTests() {
         process.env.HOME = realHome;
         delete process.env.SC_NUVIO_URL;
         delete process.env.SC_CINEMETA_URL;
+        delete process.env.SC_ANIME_URL;
         delete require.cache[require.resolve(modulePath)];
         resolve();
       })();

@@ -262,7 +262,7 @@ function subtitleAddons() {
   try {
     list = JSON.parse(localStorage.getItem('addons') || '[]') || [];
   } catch (e) {}
-  return addonsFor(list, 'subtitles', TYPE, VID);
+  return addonsForVideo(list, 'subtitles', TYPE, VID, TWIN);
 }
 var extSubsLoading = false;
 function loadExtSubs() {
@@ -285,7 +285,15 @@ function loadExtSubs() {
         autoSub();
       }
     };
-    x.send(JSON.stringify({ ref: decodeURIComponent(ref), type: TYPE, vid: VID, addons: subtitleAddons() }));
+    x.send(
+      JSON.stringify({
+        ref: decodeURIComponent(ref),
+        type: TYPE,
+        vid: VID,
+        twin: TWIN,
+        addons: subtitleAddons()
+      })
+    );
   } catch (e) {
     extSubsLoading = false;
   }

@@ -100,11 +100,12 @@ function exit() {
   try {
     window.removeEventListener('popstate', onPop);
   } catch (e) {}
-  // one clean dark cover (same bg as the Stremio splash) so there is no flash, then a flag so
-  // the interface shows a single "Taking you back to the interface" loading splash.
+  // the title's picture over the video, the one the interface opens under (ui/opening.js), then a
+  // flag so its title page does not open the sources again
   try {
     var cov = document.createElement('div');
     cov.id = 'gocov';
+    if (BG) cov.style.backgroundImage = 'url("' + BG + '")';
     document.body.appendChild(cov);
   } catch (e) {}
   try {

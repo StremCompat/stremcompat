@@ -151,7 +151,8 @@ function remember(key, value) {
   while (cacheKeys.length > 12) delete cache[cacheKeys.shift()];
 }
 
-/* body: { ref, type, vid, addons: [{ name, base, query }] }. Without subtitle addons on the
+/* body: { ref, type, vid, twin, addons: [{ name, base, query, type, vid }] }: an addon's own type and
+   vid are the ones it knows the video by (addonsForVideo). Without subtitle addons on the
    account, the public OpenSubtitles addon answers, as before. */
 function addonSubtitles(body, cb) {
   body = body || {};
@@ -159,7 +160,18 @@ function addonSubtitles(body, cb) {
     vid = String(body.vid || ''),
     list = Array.isArray(body.addons) ? body.addons.slice(0, 8) : [];
   if (!vid) return cb([]);
-  if (!list.length) list = [{ name: 'OpenSubtitles', base: 'https://opensubtitles-v3.strem.io', query: '' }];
+  if (!list.length) {
+    var known = body.twin || { type: type, id: vid };
+    list = [
+      {
+        name: 'OpenSubtitles',
+        base: 'https://opensubtitles-v3.strem.io',
+        query: '',
+        type: String(known.type),
+        vid: String(known.id)
+      }
+    ];
+  }
   var key =
     type +
     '|' +
@@ -180,7 +192,7 @@ function addonSubtitles(body, cb) {
       within(
         ADDON_TIMEOUT_MS,
         function (done) {
-          fetchAddonJson(subtitlesUrl(ad, type, vid, extra), done);
+          fetchAddonJson(subtitlesUrl(ad, String(ad.type || type), String(ad.vid || vid), extra), done);
         },
         function (json) {
           answers.push({ name: String(ad.name || ''), json: json, order: list.indexOf(ad) });

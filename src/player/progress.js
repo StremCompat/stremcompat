@@ -288,10 +288,10 @@ function finishSession(toNext) {
     s.timeOffset = 1;
     s.timeWatched = 0;
     s.flaggedWatched = 0;
-    var pp = NEXTVID.split(':');
-    if (pp.length >= 3) {
-      s.season = parseInt(pp[pp.length - 2], 10) || 0;
-      s.episode = parseInt(pp[pp.length - 1], 10) || 0;
+    var at = episodeOfId(NEXTVID);
+    if (at) {
+      s.season = at.season;
+      s.episode = at.episode;
     }
   }
   sessionDone = true;

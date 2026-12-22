@@ -28,7 +28,10 @@ function playUrl(source, type, id, vid, backHash) {
       body,
       function (j) {
         if (j && j.ref) {
-          location.assign(appUrl('/play?ref=' + encodeURIComponent(j.ref) + tail));
+          openPlayerPage(
+            appUrl('/play?ref=' + encodeURIComponent(j.ref) + tail),
+            body.meta && body.meta.background
+          );
           return;
         }
         if (attempt < 2) {
@@ -70,7 +73,7 @@ function isLiveType(type) {
 }
 /* the server made the channel a stream reference (app-channels.js play); the page plays it live */
 function playLive(ref, backHash) {
-  location.assign(
+  openPlayerPage(
     appUrl('/play?ref=' + encodeURIComponent(ref) + '&live=1&back=' + encodeURIComponent(backHash))
   );
 }
@@ -110,7 +113,7 @@ function storedAlive(q, cb) {
 function playStored(q, backHash, gone) {
   storedAlive(q, function (alive) {
     if (!alive) return gone();
-    location.assign(appUrl('/play' + q.replace(/&back=[^&]*/, '') + '&back=' + encodeURIComponent(backHash)));
+    openPlayerPage(appUrl('/play' + q.replace(/&back=[^&]*/, '') + '&back=' + encodeURIComponent(backHash)));
   });
 }
 /* Left by the player when a source would not play (player controls.js): the title page

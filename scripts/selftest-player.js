@@ -43,7 +43,7 @@ function countdown(autoCount, action) {
     v: { addEventListener: function () {} },
     showBar: function () {}, saveProgress: function () {}, location: { replace: function () {} },
     lsGet: function (k, d) { var x = storage.getItem(k); return x == null ? d : x; },
-    xhr: function () {}, streamAddonsIn: function () { return []; }, streamUrl: function () { return ''; },
+    xhr: function () {}, addonsFor: function () { return []; }, streamUrl: function () { return ''; },
     nextEp: function () { went++; },
     setTimeout: function (f) { timers.push(f); return timers.length; },
     clearTimeout: function () { timers.length = 0; }
@@ -106,7 +106,7 @@ function nextDirect(streams, opts) {
     setTimeout: function (f) { timers.push(f); return timers.length; }, clearTimeout: function () {}
   };
   vm.runInNewContext(
-    src('platform/lg/common.js') + src('shared/strings.js') + src('shared/stream-addons.js') + src('shared/source-info.js') + src('player/strings.js') + src('player/up-next.js') +
+    src('platform/lg/common.js') + src('shared/strings.js') + src('../service/server/title-ids.js') + src('shared/stream-addons.js') + src('shared/source-info.js') + src('player/strings.js') + src('player/up-next.js') +
     ';function nextSourcePref(){return{addon:ADDON,quality:QUALITY,compat:COMPAT,text:SNAME,binge:BINGE,langs:streamLanguages({name:SNAME})};}' +
     (opts.ahead ? ';prefetchNext();' : '') + ';openNextDirect();',
     ctx
@@ -691,9 +691,29 @@ var shared = {};
 vm.runInNewContext(src('shared/stream-addons.js'), shared);
 var keyed = { transportUrl: 'https://latam.example/manifest.json?token=ABC', manifest: { name: 'Latam', resources: ['stream'], types: ['movie'] } };
 var pathed = { transportUrl: 'https://torrentio.example/qualityfilter=4k/manifest.json', manifest: { name: 'Torrentio', resources: ['stream'], types: ['movie'] } };
-var urls = shared.streamAddonsIn([keyed, pathed], 'movie').map(function (ad) { return shared.streamUrl(ad, 'movie', 'tt1'); });
+var urls = shared.addonsFor([keyed, pathed], 'stream', 'movie').map(function (ad) { return shared.streamUrl(ad, 'movie', 'tt1'); });
 assert.strictEqual(urls[0], 'https://latam.example/stream/movie/tt1.json?token=ABC', 'an addon key after manifest.json was dropped');
 assert.strictEqual(urls[1], 'https://torrentio.example/qualityfilter=4k/stream/movie/tt1.json', 'a path-configured addon URL changed');
+
+// ---- the ids of anime (service/server/title-ids.js) and who is asked about them ----
+(function () {
+  var ids = require('../service/server/title-ids');
+  function at(vid) { var e = ids.episodeOfId(vid); return e ? e.season + 'x' + e.episode : ''; }
+  assert.strictEqual(at('kitsu:7442:5'), '1x5', 'the Kitsu number was read as a season');
+  assert.strictEqual(at('mal:16498:12'), '1x12', 'the MyAnimeList number was read as a season');
+  assert.strictEqual(at('kitsu:9:2:4'), '2x4', 'a Kitsu id that has a season lost it');
+  assert.strictEqual(at('tt0903747:3:7'), '3x7', 'an IMDb episode was misread');
+  assert.strictEqual(at('tst1:1:2'), '1x2', 'an episode of an addon of its own ids was misread');
+  assert.strictEqual(at('kitsu:11614'), '', 'a film was given an episode');
+  assert.strictEqual(at('tt0133093'), '', 'an IMDb film was given an episode');
+  var show = { id: 'kitsu:50', type: 'series', imdb_id: 'tt5', videos: [{ id: 'kitsu:50:1', imdb_id: 'tt5', imdbSeason: 3, imdbEpisode: 9 }, { id: 'kitsu:50:2' }] };
+  assert.strictEqual(JSON.stringify(ids.imdbTwin(show, 'kitsu:50:1')), '{"type":"series","id":"tt5:3:9"}', 'the IMDb id of an anime episode was not found');
+  assert.strictEqual(ids.imdbTwin(show, 'kitsu:50:2'), null, 'an episode without an IMDb number was given one');
+  assert.strictEqual(ids.imdbTwin({ type: 'movie', imdb_id: 'tt8', videos: [{ id: 'kitsu:8', imdb_id: 'tt8', imdbSeason: 1, imdbEpisode: 1 }] }, 'kitsu:8').id, 'tt8', 'a film was asked for as an episode');
+  function addon(host, prefixes) { return { transportUrl: 'https://' + host + '/manifest.json', manifest: { name: host, types: ['movie', 'series'], resources: ['stream'], idPrefixes: prefixes } }; }
+  var asks = shared.addonsForVideo([addon('imdb', ['tt']), addon('both', ['tt', 'kitsu']), addon('other', ['yt'])], 'stream', 'series', 'kitsu:50:1', ids.imdbTwin(show, 'kitsu:50:1'));
+  assert.strictEqual(asks.map(function (a) { return a.name + '=' + a.vid; }).join(' '), 'both=kitsu:50:1 imdb=tt5:3:9', 'the addons that only know IMDb ids were not asked by them');
+})();
 
 // ---- subtitle addons of the account (shared/stream-addons.js addonsFor) ----
 var subAddons = [
@@ -706,7 +726,7 @@ assert.strictEqual(subNames('series', 'tt1:1:2'), 'OpenSubtitles', 'an IMDb epis
 assert.strictEqual(subNames('series', 'kitsu:12:1180'), 'Anime Subs', 'a Kitsu episode was not sent to the addon that accepts Kitsu ids');
 assert.strictEqual(subNames('movie', 'tt5'), 'OpenSubtitles', 'a film reached a series-only subtitle addon');
 assert.strictEqual(shared.addonsFor(subAddons, 'subtitles', 'series', 'tt1:1:2')[0].query, '?key=K', 'the subtitle addon key was dropped');
-assert.strictEqual(shared.streamAddonsIn(subAddons, 'series').map(function (a) { return a.name; }).join(','), 'Streams', 'stream addon selection changed');
+assert.strictEqual(shared.addonsFor(subAddons, 'stream', 'series').map(function (a) { return a.name; }).join(','), 'Streams', 'stream addon selection changed');
 
 // ---- watched state written like the official apps (progress.js + server/watched.js) ----
 var watchedLib = require(path.join(root, 'service', 'server', 'watched.js'));
@@ -744,7 +764,7 @@ function playSession(opts) {
     setTimeout: function () {}, setInterval: function (f) { intervals.push(f); },
     XMLHttpRequest: function () { this.open = function (m, u) { posts.push(u); }; this.setRequestHeader = function () {}; this.send = function () {}; }
   };
-  vm.runInNewContext(src('shared/watch-state.js') + src('player/progress.js'), ctx);
+  vm.runInNewContext(src('shared/watch-state.js') + src('../service/server/title-ids.js') + src('player/progress.js'), ctx);
   function fire(n) { (events[n] || []).forEach(function (f) { f(); }); }
   ctx.play = function (to) { while (video.currentTime < to) { video.currentTime = Math.min(to, video.currentTime + 10); intervals[0](); } };
   ctx.seek = function (to) { fire('seeking'); video.currentTime = to; };

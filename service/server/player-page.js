@@ -2,13 +2,14 @@
 
 var fs = require('fs');
 var path = require('path');
-var { DIR, PORT, SERVICE_ID } = require('./config');
+var { DIR, PORT, SERVICE_ID, metaUrl } = require('./config');
 var { dbg } = require('./log');
 var { EMBEDDED_PLAYER_B64 } = require('./embedded');
 var { nextEpisodeId } = require('./episodes');
 var { fetchJson } = require('./http-util');
 var { waitForServer } = require('./streaming-server');
 var { safeScriptJson } = require('./text');
+var { episodeOfId, imdbTwin } = require('./title-ids');
 var { rememberVideos, rememberedVideos } = require('./watched');
 
 var TORRENT_ADDRESS = /^https?:\/\/(?:127\.0\.0\.1|localhost):11470\//i;
@@ -67,9 +68,11 @@ function titleFromStream(stream) {
 }
 
 function addEpisodeDetails(context, videos) {
-  var parts = context.vid.split(':');
-  context.episode = parts[parts.length - 1];
-  context.season = parts[parts.length - 2];
+  var at = episodeOfId(context.vid);
+  if (at) {
+    context.season = String(at.season);
+    context.episode = String(at.episode);
+  }
   context.nextVid = nextEpisodeId(videos, context.vid);
   rememberVideos(context.id, videos);
   (videos || []).forEach(function (video) {
@@ -117,13 +120,7 @@ function playerContext(stream, query, done) {
     if (isEpisode && !context.nextVid) addEpisodeDetails(context, rememberedVideos(context.id));
     ready();
   }
-  var address =
-    'https://v3-cinemeta.strem.io/meta/' +
-    encodeURIComponent(context.type) +
-    '/' +
-    encodeURIComponent(context.id) +
-    '.json';
-  fetchJson(address, function (answer) {
+  fetchJson(metaUrl(context.type, context.id), function (answer) {
     var meta = (answer && answer.meta) || {};
     if (artworkSettled) return rememberVideos(context.id, meta.videos);
     var have = context.meta || {};
@@ -134,6 +131,7 @@ function playerContext(stream, query, done) {
       poster: have.poster || meta.poster || '',
       cert: meta.certification || ''
     };
+    context.twin = imdbTwin(meta, context.vid);
     if (isEpisode) addEpisodeDetails(context, meta.videos);
     settled();
   });
@@ -170,6 +168,7 @@ function playerConstants(stream, context) {
     TYPE: ctx.type || '',
     ID: ctx.id || '',
     VID: ctx.vid || '',
+    TWIN: ctx.twin || null,
     LOGO: meta.logo || '',
     BG: meta.background || '',
     POSTER: meta.poster || '',

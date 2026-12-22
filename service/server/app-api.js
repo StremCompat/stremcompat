@@ -467,7 +467,8 @@ function subtitles(req, res, q) {
       ref: q.ref || '',
       type: q.type || '',
       vid: q.vid || '',
-      addons: L.addonsFor(L.addons(), 'subtitles', q.type, q.vid)
+      twin: L.knownTwin(q.vid),
+      addons: L.addonsForVideo(L.addons(), 'subtitles', q.type, q.vid, L.knownTwin(q.vid))
     },
     function (list) {
       sendJson(res, { subtitles: list });

@@ -22,7 +22,7 @@ function learnUnsupported(labels, what) {
 window.__logic = {
   addonChoices: addonChoices,
   addons: addons,
-  addonsFor: addonsFor,
+  addonsForVideo: addonsForVideo,
   BEST_WAIT_MS: BEST_WAIT_MS,
   allLib: allLib,
   authKey: authKey,
@@ -74,6 +74,7 @@ window.__logic = {
   isNuvioAccount: isNuvioAccount,
   isSwitch: isSwitch,
   knownArtwork: knownArtwork,
+  knownTwin: knownTwin,
   langFilterName: langFilterName,
   spoilerMode: spoilerMode,
   screensaverItems: screensaverItems,
@@ -147,6 +148,8 @@ window.__logic = {
   syncAddons: syncAddons,
   syncCollections: syncCollections,
   titleFacts: titleFacts,
+  titleType: titleType,
+  filmVideo: filmVideo,
   tx: tx,
   uiLanguage: function () {
     return UI_LANG;

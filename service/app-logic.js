@@ -1680,6 +1680,49 @@ var CREDITS_THRESHOLD = 0.9;
 function watchFinished(offsetMs, durationMs) {
   return durationMs > 0 && offsetMs > durationMs * CREDITS_THRESHOLD;
 }
+// The ids addons give titles and videos; the same file runs in the interface, the player and the
+// local server (src/ui/modules.json, src/player/modules.json), so it stays in ES5.
+
+/* Titles the public Kitsu addon describes, for the catalogs that list anime by these ids without
+   describing them (Torrent Catalogs) */
+var ANIME_ADDON = 'https://anime-kitsu.strem.fun';
+var ANIME_ID = /^(kitsu|mal|anilist|anidb):\d+/;
+/* kitsu:7442:5 is episode 5 of the title kitsu:7442, not of season 7442; these services give each
+   season a title of its own */
+var SEASONLESS_EPISODE = /^(?:kitsu(?:-nsfw)?|mal|anilist|anidb|simkl|tmdb|tvdb|trakt):\d+:(\d+)$/;
+
+/* { season, episode } of a video id, or null when it names none */
+function episodeOfId(vid) {
+  var id = String(vid || ''),
+    m = id.match(SEASONLESS_EPISODE);
+  if (m) return { season: 1, episode: parseInt(m[1], 10) };
+  m = id.match(/:(\d+):(\d+)$/);
+  return m ? { season: parseInt(m[1], 10), episode: parseInt(m[2], 10) } : null;
+}
+/* The same video by its IMDb id ({ type, id }), where the addon that describes the title says it
+   (Kitsu does), for the addons that only know IMDb ids; null without one */
+function imdbTwin(meta, vid) {
+  if (!meta || /^tt/.test(vid)) return null;
+  var videos = meta.videos || [];
+  if (meta.type === 'movie' && videos.length < 2)
+    return /^tt\d/.test(meta.imdb_id || '') ? { type: 'movie', id: meta.imdb_id } : null;
+  for (var i = 0; i < videos.length; i++) {
+    var v = videos[i];
+    if (!v || v.id !== vid) continue;
+    return /^tt\d/.test(v.imdb_id || '') && v.imdbSeason != null && v.imdbEpisode > 0
+      ? { type: 'series', id: v.imdb_id + ':' + v.imdbSeason + ':' + v.imdbEpisode }
+      : null;
+  }
+  return null;
+}
+
+if (typeof module === 'object' && module.exports)
+  module.exports = {
+    ANIME_ADDON: ANIME_ADDON,
+    ANIME_ID: ANIME_ID,
+    episodeOfId: episodeOfId,
+    imdbTwin: imdbTwin
+  };
 // Which installed addons answer stream requests; shared by the interface and the player.
 function addonBase(a) {
   return String(a.transportUrl || '').replace(/\/manifest\.json.*$/, '');
@@ -1725,8 +1768,24 @@ function addonsFor(a, resource, type, id) {
   }
   return out;
 }
-function streamAddonsIn(a, type) {
-  return addonsFor(a, 'stream', type);
+/* Who is asked about a video, and by which id: each addon that knows `vid` by it, and the ones that
+   only know IMDb ids by the video's IMDb id (twin, title-ids.js), when it has one */
+function addonsForVideo(a, resource, type, vid, twin) {
+  var out = [],
+    seen = {};
+  function add(list, askType, askId) {
+    for (var i = 0; i < list.length; i++) {
+      var key = list[i].base + list[i].query;
+      if (seen[key]) continue;
+      seen[key] = 1;
+      list[i].type = askType;
+      list[i].vid = askId;
+      out.push(list[i]);
+    }
+  }
+  add(addonsFor(a, resource, type, vid), type, vid);
+  if (twin) add(addonsFor(a, resource, twin.type, twin.id), twin.type, twin.id);
+  return out;
 }
 /* <base>/<resource>/<type>/<id>[/<extra>].json<query>, extra as Stremio encodes it:
    videoHash=..&videoSize=..&filename=.. */
@@ -2350,15 +2409,13 @@ function airDay(at) {
 }
 /* "Up next · S2 E6", "S2 E5 · 12 min left" or "48 min left" under a Continue Watching title */
 function cwSubtitle(it) {
-  var ep = '';
-  if (it.videoId && it.videoId.indexOf(':') > 0) {
-    var pp = it.videoId.split(':');
-    if (pp.length >= 3) {
-      if (it.upNext) return tx('cwUpNext', pp[pp.length - 2], pp[pp.length - 1]);
-      if (it.airsAt) return tx('upcomingTag', pp[pp.length - 2], pp[pp.length - 1], airDay(it.airsAt));
-      if (it.fresh) return tx('newEpisodeTag', pp[pp.length - 2], pp[pp.length - 1]);
-      ep = tx('cwEpisode', pp[pp.length - 2], pp[pp.length - 1]);
-    }
+  var ep = '',
+    at = episodeOfId(it.videoId);
+  if (at) {
+    if (it.upNext) return tx('cwUpNext', at.season, at.episode);
+    if (it.airsAt) return tx('upcomingTag', at.season, at.episode, airDay(it.airsAt));
+    if (it.fresh) return tx('newEpisodeTag', at.season, at.episode);
+    ep = tx('cwEpisode', at.season, at.episode);
   }
   var left = it.minutesLeft ? tx('cwLeft', it.minutesLeft) : '';
   return ep && left ? ep + '  ·  ' + left : ep || left;
@@ -2708,6 +2765,7 @@ function discoverCatalogInfo(cat) {
       if (x.options && x.options.length) genreOptions = x.options.slice(0);
     }
   }
+  if (!genreOptions.length && cat && cat.genres) genreOptions = cat.genres.slice(0);
   if (cat && cat.extraRequired && cat.extraRequired.length)
     for (var er = 0; er < cat.extraRequired.length; er++)
       if (cat.extraRequired[er] !== 'genre') blocked = true;
@@ -3081,6 +3139,7 @@ function discoverCatalogs(type) {
       seen[key] = true;
       out.push({
         label: catalogName(cat.name) || man.name || String(cat.id),
+        addon: man.name || '',
         type: type,
         id: String(cat.id),
         base: base,
@@ -3091,6 +3150,14 @@ function discoverCatalogs(type) {
       });
     }
   }
+  /* catalogs of the same name (Popular, Trending) say whose they are */
+  var names = {};
+  out.forEach(function (c) {
+    names[c.label] = (names[c.label] || 0) + 1;
+  });
+  out.forEach(function (c) {
+    if (names[c.label] > 1 && c.addon && c.addon !== c.label) c.label += '  ·  ' + c.addon;
+  });
   if (!out.length && (type === 'movie' || type === 'series')) {
     out.push({
       label: tx('popular'),
@@ -3149,6 +3216,18 @@ function discoverPageUrl(cat, genre, offset) {
     (cat.query || '')
   );
 }
+/* what is kept of a title of a catalog: enough for its card, and for its page while (or when no)
+   addon describes it */
+function catalogItem(m, type) {
+  return {
+    id: m.id,
+    type: m.type || type,
+    name: m.name,
+    poster: m.poster,
+    background: m.background,
+    imdb_id: m.imdb_id
+  };
+}
 var CATALOG_FAILED_MS = 3 * 60 * 1000,
   catalogFailedAt = {};
 function getCatalogUrl(url, key, type, cb) {
@@ -3189,7 +3268,7 @@ function getCatalogUrl(url, key, type, cb) {
     var slim = [];
     for (var i = 0; i < Math.min(metas.length, TV_PROFILE.catalogCap); i++) {
       var m = metas[i];
-      slim.push({ id: m.id, type: m.type || type, name: m.name, poster: m.poster, background: m.background });
+      slim.push(catalogItem(m, type));
     }
     var same = cached && cached.items && JSON.stringify(cached.items) === JSON.stringify(slim);
     lsSet(ck, { v: 2, t: Date.now(), items: slim });
@@ -3208,9 +3287,6 @@ function findFolder(id) {
 }
 // Source discovery, quality/seeder/codec classification and per-profile source budget.
 /* ================= streams (generic: any addon that declares them) ================= */
-function streamAddons(type) {
-  return streamAddonsIn(remoteAddons(), type);
-}
 function qualityLabel(value) {
   return value === 'All'
     ? tx('all')
@@ -3771,7 +3847,7 @@ function sourceText(s) {
 }
 /* onLeft(names), when given, hears which addons are still to answer each time one does */
 function fetchStreams(type, vid, onPart, onDone, onLeft) {
-  var list = streamAddons(type);
+  var list = addonsForVideo(remoteAddons(), 'stream', type, vid, knownTwin(vid));
   var pending = list.length;
   var total = 0;
   var failed = [];
@@ -3790,7 +3866,7 @@ function fetchStreams(type, vid, onPart, onDone, onLeft) {
          more; not one that has no such title, nor one that timed out, which would double the wait */
       function ask(again) {
         xhrJson(
-          streamUrl(ad, type, vid),
+          streamUrl(ad, ad.type, ad.vid),
           function (j, failure, status) {
             if ((failure === 'offline' || status >= 500) && !again)
               return setTimeout(function () {
@@ -3849,7 +3925,10 @@ function playUrl(source, type, id, vid, backHash) {
       body,
       function (j) {
         if (j && j.ref) {
-          location.assign(appUrl('/play?ref=' + encodeURIComponent(j.ref) + tail));
+          openPlayerPage(
+            appUrl('/play?ref=' + encodeURIComponent(j.ref) + tail),
+            body.meta && body.meta.background
+          );
           return;
         }
         if (attempt < 2) {
@@ -3891,7 +3970,7 @@ function isLiveType(type) {
 }
 /* the server made the channel a stream reference (app-channels.js play); the page plays it live */
 function playLive(ref, backHash) {
-  location.assign(
+  openPlayerPage(
     appUrl('/play?ref=' + encodeURIComponent(ref) + '&live=1&back=' + encodeURIComponent(backHash))
   );
 }
@@ -3931,7 +4010,7 @@ function storedAlive(q, cb) {
 function playStored(q, backHash, gone) {
   storedAlive(q, function (alive) {
     if (!alive) return gone();
-    location.assign(appUrl('/play' + q.replace(/&back=[^&]*/, '') + '&back=' + encodeURIComponent(backHash)));
+    openPlayerPage(appUrl('/play' + q.replace(/&back=[^&]*/, '') + '&back=' + encodeURIComponent(backHash)));
   });
 }
 /* Left by the player when a source would not play (player controls.js): the title page
@@ -4011,34 +4090,94 @@ function putMetaMem(k, m) {
   }
 }
 function metaAddonsFor(type, id) {
-  var out = [],
-    a = remoteAddons();
-  for (var i = 0; i < a.length; i++) {
-    var m = a[i] && a[i].manifest;
-    if (!m) continue;
-    var res = m.resources || [],
-      has = false;
-    for (var r = 0; r < res.length; r++) {
-      var rr = res[r];
-      if (rr === 'meta' || (rr && rr.name === 'meta')) has = true;
-    }
-    if (!has) continue;
-    var types = m.types || [];
-    if (types.length && types.indexOf(type) < 0) continue;
-    var ok = !m.idPrefixes || !m.idPrefixes.length;
-    if (m.idPrefixes)
-      for (var p = 0; p < m.idPrefixes.length; p++) if (String(id).indexOf(m.idPrefixes[p]) === 0) ok = true;
-    if (!ok) {
-      for (var r2 = 0; r2 < res.length; r2++) {
-        var rr2 = res[r2];
-        if (rr2 && rr2.name === 'meta' && rr2.idPrefixes)
-          for (var p2 = 0; p2 < rr2.idPrefixes.length; p2++)
-            if (String(id).indexOf(rr2.idPrefixes[p2]) === 0) ok = true;
-      }
-    }
-    if (ok) out.push(addonBase(a[i]));
-  }
+  return addonsFor(remoteAddons(), 'meta', type, id).map(function (ad) {
+    return ad.base;
+  });
+}
+/* Every addon that may describe a title, in the order asked: Cinemeta for IMDb ids, the installed
+   ones, then the public Kitsu addon for the ids of anime catalogs */
+function metaBases(type, id) {
+  var out = isImdb(id) ? [CIN] : [];
+  metaAddonsFor(type, id)
+    .concat(ANIME_ID.test(id) ? [ANIME_ADDON] : [])
+    .forEach(function (base) {
+      if (base && out.indexOf(base) < 0) out.push(base);
+    });
   return out;
+}
+/* Addons differ in how they write a title: lists as one text ("Action, Drama"), a synopsis with
+   HTML (AniList's), entries of the episode list without an id. The screens read one form. */
+function plainText(text) {
+  return String(text || '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/?[a-z][^>]*>/gi, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+function textList(value) {
+  if (typeof value === 'string') return value ? value.split(/\s*,\s*/) : [];
+  return value && value.length ? value : [];
+}
+function tidyMeta(m) {
+  if (m.description) m.description = plainText(m.description);
+  m.genres = textList(m.genres || m.genre);
+  m.cast = textList(m.cast);
+  m.director = textList(m.director);
+  if (m.videos)
+    m.videos = [].concat(m.videos).filter(function (v) {
+      return v && v.id;
+    });
+  return m;
+}
+/* The IMDb ids the Kitsu addon knows, given to a title that another addon described without them */
+function linkImdb(m, known) {
+  if (!known || !known.imdb_id) return;
+  m.imdb_id = known.imdb_id;
+  var byEpisode = {};
+  (known.videos || []).forEach(function (v) {
+    byEpisode[v.episode] = v;
+  });
+  (m.videos || []).forEach(function (v) {
+    var x = v.season > 0 && byEpisode[v.episode];
+    if (!x) return;
+    v.imdb_id = x.imdb_id;
+    v.imdbSeason = x.imdbSeason;
+    v.imdbEpisode = x.imdbEpisode;
+  });
+}
+/* The type a title is shown as. A catalog may call it anime, or a series what is a film; and a
+   film of several parts (an OVA) is listed as a series, or its parts could not be chosen. */
+function titleType(type, m) {
+  var said = m.type === 'movie' || m.type === 'series' ? m.type : type,
+    chosen = m.behaviorHints && m.behaviorHints.defaultVideoId;
+  return said === 'movie' && !chosen && m.videos && m.videos.length > 1 ? 'series' : said;
+}
+/* The video a film plays: its own id, unless the addon names another one (a TMDB title whose
+   video is the IMDb id the source addons know) */
+function filmVideo(id, m) {
+  var videos = m.videos || [];
+  return (m.behaviorHints && m.behaviorHints.defaultVideoId) || (videos.length === 1 && videos[0].id) || id;
+}
+/* the IMDb id of a video of a title already read (title-ids.js) */
+function knownTwin(vid) {
+  for (var i = metaMemOrder.length - 1; i >= 0; i--) {
+    var m = metaMem[metaMemOrder[i]];
+    if (m.id === vid || filmVideo(m.id, m) === vid || String(vid).indexOf(m.id + ':') === 0)
+      return imdbTwin(m, vid);
+  }
+  return null;
+}
+/* A list of episodes this long (One Piece: 1.2 MB) is not kept on the TV: a few of them fill the
+   storage the progress and the settings need. */
+var KEPT_VIDEOS = 400;
+function keepMeta(k, m) {
+  if (m.videos && m.videos.length > KEPT_VIDEOS) return;
+  lsSet('beta_meta_' + k, { t: Date.now(), l: META_TEXT_MARK, meta: m });
+  capMetaCache(k);
 }
 function capMetaCache(k) {
   var keys = lsJson('beta_meta_keys') || [];
@@ -4073,10 +4212,12 @@ function localMetaBase(type, id) {
   return '';
 }
 /* Cinemeta keeps the structure (ids, episodes, ratings, genres for its own catalogs); the name,
-   the synopsis and the episode titles and summaries come from that addon, then from TMDB */
-function overlayLocalText(meta, local) {
+   the synopsis and the episode titles and summaries come from that addon, then from TMDB. A title
+   of another service (byTwin) has one season of the series: it keeps its own name, and its
+   episodes are matched by their IMDb numbers. */
+function overlayLocalText(meta, local, byTwin) {
   if (!meta || !local) return;
-  if (local.name) meta.name = local.name;
+  if (local.name && !(byTwin && meta.type === 'series')) meta.name = local.name;
   if (local.description) meta.description = local.description;
   if (!meta.videos || !local.videos) return;
   var byNum = {},
@@ -4089,7 +4230,7 @@ function overlayLocalText(meta, local) {
   }
   for (i = 0; i < meta.videos.length; i++) {
     v = meta.videos[i];
-    x = byNum[v.season + ':' + v.episode];
+    x = byNum[byTwin ? v.imdbSeason + ':' + v.imdbEpisode : v.season + ':' + v.episode];
     if (!x) continue;
     if (x.name || x.title) v.name = v.title = x.name || x.title;
     if (x.overview || x.description) v.overview = v.description = x.overview || x.description;
@@ -4097,7 +4238,7 @@ function overlayLocalText(meta, local) {
 }
 window.__SC_OVERLAY_LOCAL__ = overlayLocalText;
 /* the details kept on the TV are used at once only when read in the interface's language */
-var META_TEXT_MARK = UI_LANG + ':2';
+var META_TEXT_MARK = UI_LANG + ':3';
 /* how long the details wait for the episodes in the viewer's language once the rest is in;
    episodes that come later are written into the details already shown */
 var LOCAL_EPISODES_WAIT_MS = 2500;
@@ -4124,7 +4265,7 @@ function getMeta(type, id, cb) {
     putMetaMem(k, ls.meta);
     cb(ls.meta);
   }
-  var bases = isImdb(id) ? [CIN] : metaAddonsFor(type, id);
+  var bases = metaBases(type, id);
   if (!bases.length && !fresh) {
     cb(null);
     return;
@@ -4147,8 +4288,8 @@ function getMeta(type, id, cb) {
         a.meta = j && j.meta;
         a.done = true;
         if (kept && a.meta) {
-          overlayLocalText(m, a.meta);
-          lsSet('beta_meta_' + k, { t: Date.now(), l: META_TEXT_MARK, meta: m });
+          overlayLocalText(m, a.meta, !isImdb(id));
+          keepMeta(k, m);
         } else settle();
       },
       tmo
@@ -4166,18 +4307,19 @@ function getMeta(type, id, cb) {
         addonQueryFor(addons(), localBase),
       LOCAL_META_TIMEOUT_MS
     );
-  if (isImdb(id) && !/^en/i.test(UI_LANG)) {
+  function askTmdb(type, id) {
+    if (!isImdb(id) || /^en/i.test(UI_LANG)) return;
     ask(tmdbTextUrl(type, id, true), LOCAL_META_TIMEOUT_MS);
     if (type === 'series') ask(tmdbTextUrl(type, id, false), 15000, true);
   }
+  askTmdb(type, id);
   /* the addon's text first, TMDB's over it */
   function keep() {
     kept = true;
     if (episodesTimer) clearTimeout(episodesTimer);
-    for (var i = 0; i < asks.length; i++) overlayLocalText(m, asks[i].meta);
+    for (var i = 0; i < asks.length; i++) overlayLocalText(m, asks[i].meta, !isImdb(id));
     putMetaMem(k, m);
-    lsSet('beta_meta_' + k, { t: Date.now(), l: META_TEXT_MARK, meta: m });
-    capMetaCache(k);
+    keepMeta(k, m);
     if (!fresh) cb(m);
   }
   function settle() {
@@ -4201,9 +4343,25 @@ function getMeta(type, id, cb) {
     xhrJson(
       b + '/meta/' + type + '/' + encodeURIComponent(id) + '.json' + addonQueryFor(addons(), b),
       function (j) {
-        if (!(j && j.meta)) return tryNext();
-        m = j.meta;
-        settle();
+        /* an addon without the title may answer with an empty one */
+        if (!(j && j.meta && j.meta.name)) return tryNext();
+        m = tidyMeta(j.meta);
+        m.from = b;
+        if (isImdb(id)) return settle();
+        /* a title of another service is translated through its IMDb id */
+        function linked() {
+          askTmdb(titleType(type, m), m.imdb_id);
+          settle();
+        }
+        if (m.imdb_id || b === ANIME_ADDON || !ANIME_ID.test(id)) return linked();
+        xhrJson(
+          ANIME_ADDON + '/meta/' + type + '/' + encodeURIComponent(id) + '.json',
+          function (k) {
+            linkImdb(m, k && k.meta);
+            linked();
+          },
+          LOCAL_META_TIMEOUT_MS
+        );
       }
     );
   }
@@ -4333,6 +4491,28 @@ function buildEpisodeModel(videos) {
   }
   return { seasons: seasons, linear: linear };
 }
+/* A season longer than this is walked in parts of PART_EPISODES: Kitsu gives the 1,421 episodes of
+   One Piece as one season, and drawing them all at once stopped the TV. */
+var LONG_SEASON = 75,
+  PART_EPISODES = 50;
+/* the seasons as the title page walks them: { n, eps }, with from and to (episode numbers) when it
+   is a part of one */
+function seasonParts(seasons) {
+  var out = [];
+  seasons.forEach(function (se) {
+    if (se.eps.length <= LONG_SEASON) return out.push(se);
+    for (var i = 0; i < se.eps.length; i += PART_EPISODES) {
+      var eps = se.eps.slice(i, i + PART_EPISODES);
+      out.push({
+        n: se.n,
+        eps: eps,
+        from: eps[0]._stremSeasonEpisode,
+        to: eps[eps.length - 1]._stremSeasonEpisode
+      });
+    }
+  });
+  return out;
+}
 /* Episodes watched on any Stremio app, from the library item's `watched` field decoded by
    the local server (/watchedbits). Same rule as stremio-watched-bitfield: video ids ordered
    by season then episode (season 0 first, ties keep the addon order), and the stored bits
@@ -4446,7 +4626,8 @@ function enrichEpisodeMetadata(type, id, meta, cb) {
   }
   for (var i = 0; i < bases.length; i++) {
     var b = bases[i];
-    if (b && b !== CIN && !seen[b]) {
+    /* the one the episodes came from has nothing to add */
+    if (b && b !== CIN && b !== meta.from && !seen[b]) {
       seen[b] = 1;
       queue.push(b);
     }
@@ -4994,11 +5175,10 @@ function resumeInfoFor(id) {
   return c;
 }
 function resumeLabel(c) {
-  var pp = String(c.videoId || '').split(':'),
-    ep = pp.length >= 3 ? [pp[pp.length - 2], pp[pp.length - 1]] : null;
-  if (c.upNext) return ep ? tx('playEpisode', ep[0], ep[1]) : tx('watch');
+  var ep = episodeOfId(c.videoId);
+  if (c.upNext) return ep ? tx('playEpisode', ep.season, ep.episode) : tx('watch');
   var left = c.minutesLeft ? '  ·  ' + tx('cwLeft', c.minutesLeft) : '';
-  return (ep ? tx('continueEpisode', ep[0], ep[1]) : tx('continueLabel')) + left;
+  return (ep ? tx('continueEpisode', ep.season, ep.episode) : tx('continueLabel')) + left;
 }
 /* the first released episode not watched yet; once everything released was watched,
    the latest released one (not S1E1, and never an episode that has not aired) */
@@ -5544,7 +5724,7 @@ function learnUnsupported(labels, what) {
 window.__logic = {
   addonChoices: addonChoices,
   addons: addons,
-  addonsFor: addonsFor,
+  addonsForVideo: addonsForVideo,
   BEST_WAIT_MS: BEST_WAIT_MS,
   allLib: allLib,
   authKey: authKey,
@@ -5596,6 +5776,7 @@ window.__logic = {
   isNuvioAccount: isNuvioAccount,
   isSwitch: isSwitch,
   knownArtwork: knownArtwork,
+  knownTwin: knownTwin,
   langFilterName: langFilterName,
   spoilerMode: spoilerMode,
   screensaverItems: screensaverItems,
@@ -5669,6 +5850,8 @@ window.__logic = {
   syncAddons: syncAddons,
   syncCollections: syncCollections,
   titleFacts: titleFacts,
+  titleType: titleType,
+  filmVideo: filmVideo,
   tx: tx,
   uiLanguage: function () {
     return UI_LANG;

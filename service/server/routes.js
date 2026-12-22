@@ -3,7 +3,7 @@
 var fs = require('fs');
 var path = require('path');
 var urlmod = require('url');
-var { APP_VERSION, DIR, PORT, PROFILE, PROFILE_MODULE } = require('./config');
+var { APP_VERSION, DIR, PORT, PROFILE, PROFILE_MODULE, metaUrl } = require('./config');
 var { dbg } = require('./log');
 var { EMBEDDED_INTERFACE_SCRIPT_B64, EMBEDDED_INTERFACE_HTML_B64 } = require('./embedded');
 var { safeText } = require('./text');
@@ -219,13 +219,7 @@ function playInfo(req, res, q) {
 }
 
 function titleArt(req, res, q) {
-  var address =
-    'https://v3-cinemeta.strem.io/meta/' +
-    encodeURIComponent(q.type || 'movie') +
-    '/' +
-    encodeURIComponent(q.id || '') +
-    '.json';
-  fetchJson(address, function (answer) {
+  fetchJson(metaUrl(q.type || 'movie', q.id || ''), function (answer) {
     var meta = (answer && answer.meta) || {};
     sendJson(res, {
       name: meta.name || '',

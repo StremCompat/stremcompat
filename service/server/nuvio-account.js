@@ -9,9 +9,10 @@ var http = require('http');
 var https = require('https');
 var urlmod = require('url');
 var path = require('path');
-var { cinemeta, DIR } = require('./config');
+var { DIR, metaUrl } = require('./config');
 var { dbg } = require('./log');
 var { fetchAddonJson, fetchJson } = require('./http-util');
+var { episodeOfId } = require('./title-ids');
 var { seriesVideos, setWatched } = require('./watched');
 var { qrSvg } = require('./qr');
 
@@ -647,9 +648,7 @@ function fillNames(list, cb) {
       }
       running++;
       (function (it) {
-        var address =
-          cinemeta() + '/meta/' + encodeURIComponent(it.type) + '/' + encodeURIComponent(it._id) + '.json';
-        fetchJson(address, function (answer) {
+        fetchJson(metaUrl(it.type, it._id), function (answer) {
           var m = answer && answer.meta;
           var meta = m
             ? { name: m.name || '', poster: m.poster || '', background: m.background || '' }
@@ -703,8 +702,8 @@ function items(key, session, cb) {
 /* ---------- Stremio library items back to Nuvio ---------- */
 function episodeOf(item) {
   var state = item.state || {},
-    m = String(state.video_id || '').match(/:(\d+):(\d+)$/);
-  if (m) return { season: Number(m[1]), episode: Number(m[2]) };
+    at = episodeOfId(state.video_id);
+  if (at) return at;
   if (item.type === 'series' && state.episode > 0)
     return { season: state.season > 0 ? state.season : 1, episode: state.episode };
   return { season: null, episode: null };

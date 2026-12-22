@@ -27,11 +27,10 @@ function resumeInfoFor(id) {
   return c;
 }
 function resumeLabel(c) {
-  var pp = String(c.videoId || '').split(':'),
-    ep = pp.length >= 3 ? [pp[pp.length - 2], pp[pp.length - 1]] : null;
-  if (c.upNext) return ep ? tx('playEpisode', ep[0], ep[1]) : tx('watch');
+  var ep = episodeOfId(c.videoId);
+  if (c.upNext) return ep ? tx('playEpisode', ep.season, ep.episode) : tx('watch');
   var left = c.minutesLeft ? '  ·  ' + tx('cwLeft', c.minutesLeft) : '';
-  return (ep ? tx('continueEpisode', ep[0], ep[1]) : tx('continueLabel')) + left;
+  return (ep ? tx('continueEpisode', ep.season, ep.episode) : tx('continueLabel')) + left;
 }
 /* the first released episode not watched yet; once everything released was watched,
    the latest released one (not S1E1, and never an episode that has not aired) */

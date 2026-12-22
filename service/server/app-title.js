@@ -85,21 +85,22 @@ function seriesModel(L, id, m, lib) {
    trailer, similar titles, library */
 function actions(L, type, id, m, landing) {
   var out = [],
+    series = type === 'series' && !!(m.videos && m.videos.length),
     simple = L.simpleMode(),
     resume = L.resumeInfoFor(id),
-    primary = resume && (type !== 'series' || !landing || resume.videoId === landing) ? resume : null;
+    primary = resume && (!series || !landing || resume.videoId === landing) ? resume : null;
   function add(kind, label, icon, video) {
     out.push({ kind: kind, label: label, icon: icon || '', video: video || '' });
   }
   if (primary) add('resume', L.resumeLabel(primary), '', primary.videoId);
-  else if (type === 'series' && landing)
-    add('episode', L.resumeLabel({ videoId: landing, upNext: true }), '', landing);
-  var bestFirst = simple && !primary && type !== 'series';
-  if (bestFirst) add('best', L.tx('playBest'), 'bolt', id);
-  if (type !== 'series')
-    add('sources', L.tx(simple ? 'sourcesButton' : 'watch'), primary || simple ? 'similar' : '', id);
-  var bestVideo = type === 'series' ? landing : id;
-  if (bestVideo && !bestFirst) add('best', L.tx('playBest'), 'bolt', bestVideo);
+  else if (series && landing) add('episode', L.resumeLabel({ videoId: landing, upNext: true }), '', landing);
+  var bestFirst = simple && !primary && !series;
+  if (bestFirst) add('best', L.tx('playBest'), 'bolt', L.filmVideo(id, m));
+  /* a series no addon lists the episodes of is asked for as a whole, as a film is */
+  var video = series ? landing : L.filmVideo(id, m);
+  if (!series)
+    add('sources', L.tx(simple ? 'sourcesButton' : 'watch'), primary || simple ? 'similar' : '', video);
+  if (video && !bestFirst) add('best', L.tx('playBest'), 'bolt', video);
   if ((m.trailers && m.trailers.length) || (m.trailerStreams && m.trailerStreams.length))
     add('trailer', L.tx('trailer'), 'trailer');
   add('similar', L.tx('similar'), 'grid');
@@ -150,8 +151,9 @@ function title(req, res, q) {
     if (answered) return;
     answered = true;
     if (!m) return sendJson(res, { title: null });
-    sendJson(res, { title: titleModel(q.type, q.id, m) });
-    L.enrichEpisodeMetadata(q.type, q.id, m, function () {});
+    var type = L.titleType(q.type, m);
+    sendJson(res, { title: titleModel(type, q.id, m) });
+    L.enrichEpisodeMetadata(type, q.id, m, function () {});
   });
 }
 

@@ -10,9 +10,9 @@
 @font-face{font-family:Inter;src:url(/fonts/inter-latin-700.woff) format("woff");font-weight:700;font-style:normal;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:Inter,Arial,sans-serif;color:#fff}
 #v{position:fixed;top:0;left:0;width:100%;height:100%;background:#000}
-#gocov{position:fixed;top:0;left:0;right:0;bottom:0;background:#0a0a0b;z-index:2147483647}
+#gocov{position:fixed;top:0;left:0;right:0;bottom:0;background:#0a0a0b center/cover no-repeat;z-index:2147483647}
 #load{position:fixed;top:0;left:0;right:0;bottom:0;background:#0a0a0b center/cover no-repeat;z-index:5}
-#load:before{content:"";position:absolute;top:0;left:0;right:0;bottom:0;background:radial-gradient(ellipse at center,rgba(10,10,11,.5),rgba(10,10,11,.93))}
+#load:before,#gocov:before{content:"";position:absolute;top:0;left:0;right:0;bottom:0;background:radial-gradient(ellipse at center,rgba(10,10,11,.5),rgba(10,10,11,.93))}
 #load .lwrap{position:absolute;top:50%;left:0;right:0;transform:translateY(-50%);text-align:center}
 #lname{display:inline-block;font-size:58px;font-weight:700;max-width:84%;text-shadow:0 4px 24px #000;animation:breathe 2.8s ease-in-out infinite}
 #lname img{display:block;margin:0 auto;max-width:64%;max-height:40vh;filter:drop-shadow(0 6px 26px #000)}

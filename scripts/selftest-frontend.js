@@ -214,7 +214,7 @@ var firstRun = run(emptyStorage(), 'scrLogin', null, 'en-US');
   var ctx = {
     window: {}, matchingNextSource: function () {}, localStorage: { getItem: function () { return null; } },
     xhrJson: function (u, cb) { asked.push(u); cb({ alive: alive }); },
-    location: { assign: function (u) { went.push(u); } },
+    openPlayerPage: function (u) { went.push(u); },
     appUrl: function (u) { return u; }
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'data', 'playback.js'), 'utf8'), ctx);
@@ -226,6 +226,28 @@ var firstRun = run(emptyStorage(), 'scrLogin', null, 'en-US');
   ctx.playStored('?ref=abc&type=series&id=tt1&vid=tt1:1:2', 'beta#detail/series/tt1', function () { gone++; });
   assert.strictEqual(went.length, 1, 'a source the server no longer has was opened, and the player went back');
   assert.strictEqual(gone, 1, 'a source the server no longer has did not offer the sources');
+})();
+/* the cover to the player and back: the title's picture, and gone after (opening.js) */
+(function () {
+  var els = { boot: element('boot'), bg: element('bg') }, went = [], shown = [];
+  els.bg.className = 'on'; els.bg.style.backgroundImage = 'url("small")';
+  var ctx = {
+    window: {}, $: function (id) { return els[id]; }, on: function (w, n, f) { ctx.pageshow = f; }, uiLook: function () { return ctx.look || 'standard'; }, TV_PROFILE: {}, lsRaw: function (k, d) { return d; },
+    location: { assign: function (u) { went.push(u); shown.push(els.boot.style.display + '|' + els.boot.className + '|' + els.boot.style.backgroundImage); } },
+    setTimeout: function (f) { ctx.later = f; return 1; }, clearTimeout: function () {}
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'ui', 'opening.js'), 'utf8'), ctx);
+  ctx.openPlayerPage('/play?ref=1', 'big');
+  assert.deepStrictEqual(went, ['/play?ref=1'], 'the player was not opened');
+  assert.strictEqual(shown[0], '|back|url("big"),url("small")', 'the way to the player does not show the title\'s picture');
+  ctx.pageshow({ persisted: true });
+  assert.ok(/\bout\b/.test(els.boot.className), 'the cover does not fade');
+  ctx.later();
+  assert.strictEqual(els.boot.style.display + els.boot.style.backgroundImage, 'none', 'the cover stayed, or kept its picture in memory');
+  ctx.look = 'light';
+  ctx.openPlayerPage('/play?ref=2');
+  ctx.hideCover();
+  assert.strictEqual(els.boot.style.display, 'none', 'the light look waited for a fade');
 })();
 /* a title opens at once with what its card knew, before its metadata comes (detail.js) */
 (function () {
@@ -244,6 +266,95 @@ var firstRun = run(emptyStorage(), 'scrLogin', null, 'en-US');
   assert.strictEqual(els.dDesc.textContent, 'Plot.', 'the synopsis the card knew was not shown');
   assert.strictEqual(els.dMeta.innerHTML, 'meta:2014', 'the line of facts the card knew was not shown');
   assert.strictEqual(ctx.bg, 'https://x/bg.jpg', 'the picture the card knew was not put behind');
+})();
+/* the titles of anime catalogs: who describes them, in what form, and the page when nobody does */
+(function () {
+  function read(f) { return fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); }
+  function addon(host, manifest) { return { transportUrl: 'https://' + host + '/manifest.json', manifest: manifest }; }
+  function setup(answers, addons, language) {
+    var kept = {}, asked = [], els = {};
+    var ctx = {
+      window: {}, SCR: 'detail', PRE: 'lib_', UI_LANG: language || 'en', CIN: 'https://cinemeta', TV_PROFILE: {}, BLANK_IMG: '', ICON: {}, LIVE_TYPES: [],
+      Image: function () {}, setTimeout: function () { return 1; }, clearTimeout: function () {}, kept: kept, asked: asked, els: els,
+      $: function (id) { return els[id] || (els[id] = element(id)); },
+      document: { createElement: function (tag) { return element(tag); }, documentElement: { clientHeight: 1080 } },
+      lsJson: function (k) { return kept[k] ? JSON.parse(kept[k]) : null; }, lsRaw: function (k, d) { return d; },
+      lsSet: function (k, v) { kept[k] = JSON.stringify(v); },
+      remoteAddons: function () { return addons || []; }, addons: function () { return addons || []; }, addonQueryFor: function () { return ''; },
+      isImdb: function (id) { return /^tt/.test(id || ''); }, simpleMode: function () { return false; },
+      xhrJson: function (u, cb) { asked.push(u); var j = answers[u]; cb(j || null, j ? null : 'unavailable'); },
+      heroMetaHtml: function () { return ''; }, titleFacts: function () { return ''; }, esc: String, tx: function (k) { return k; }, toast: function () {},
+      setBg: function () {}, bgOf: function () { return ''; }, bgSmall: function () { return ''; }, posterOf: function () { return ''; }, setF: function () {}, setImgNear: function () {}, contentWidth: function () { return 1700; },
+      bodyAdd: function () {}, bodyRemove: function () {}, genreNames: function (g) { return g; }, spoilerMode: function () { return 'off'; }, watchFinished: function () { return false; },
+      resumeInfoFor: function () { return null; }, resumeLabel: function (c) { return 'play ' + c.videoId; }, upNextPointer: function () { return ''; }, episodeDay: String, episodeBadge: function () { return ''; }, episodeMetaLine: function () { return ''; },
+      hasRetryRequest: function () { return false; }, hasNextSourcePreference: function () { return false; },
+      firstUnwatched: function (se) { return se[0] && se[0].eps[0].id; }, streamsUI: { show: function (t, i, v) { ctx.shown = v; } }
+    };
+    vm.runInNewContext(['service/server/title-ids.js', 'src/shared/stream-addons.js', 'src/ui/data/meta.js', 'src/ui/data/episodes.js', 'src/ui/ui/text-pages.js', 'src/ui/views/detail.js', 'src/ui/views/detail-episodes.js'].map(read).join('\n'), ctx);
+    ctx.labels = function () { return ctx.detail.btnEls.map(function (b) { return b.innerHTML.replace(/<[^>]*>/g, '').replace('undefined', ''); }).join(','); };
+    return ctx;
+  }
+  var KITSU = 'https://anime-kitsu.strem.fun/meta/series/kitsu%3A7.json';
+  function videos(n) { var v = []; for (var i = 1; i <= n; i++) v.push({ id: 'kitsu:7:' + i, season: 1, episode: i, title: 'E' + i, imdb_id: 'tt7', imdbSeason: 2, imdbEpisode: i }); return v; }
+
+  /* a catalog that lists Kitsu ids without describing them */
+  var answers = {}; answers[KITSU.replace('series', 'anime')] = { meta: { id: 'kitsu:7', type: 'series', name: 'Long', director: 'A, B', genres: 'Action, Drama', description: 'One<br><i>two</i> &amp; three', videos: videos(1421) } };
+  var c = setup(answers);
+  c.detail.enter({ type: 'anime', id: 'kitsu:7', preview: { name: 'Long' } });
+  assert.strictEqual(c.detail.type, 'series', 'a title the catalog calls anime was not shown as a series');
+  assert.strictEqual(c.detail.meta.description, 'One two & three', 'the synopsis kept its HTML');
+  assert.strictEqual(c.detail.meta.genres.join('|') + c.detail.meta.director.join('|'), 'Action|DramaA|B', 'a list written as one text was not read');
+  assert.strictEqual(c.labels().split(',')[0], 'play kitsu:7:1', 'an anime no installed addon describes has no way to play');
+  /* 1,421 episodes in one season: a part at a time */
+  assert.strictEqual(c.detail.epEls.length, 50, 'a long season drew all of its episodes at once');
+  assert.strictEqual(c.detail.seasons.length, 29, 'a long season lost episodes in its parts');
+  assert.ok(/1–50$/.test(c.detail.seasonEls[2].textContent), 'the part of the season is not named');
+  c.detail.selectEpisode('kitsu:7:1421', true);
+  assert.strictEqual(c.detail.eps[c.detail.epIdx].id, 'kitsu:7:1421', 'the last episode of a long season cannot be reached');
+  assert.ok(!Object.keys(c.kept).some(function (k) { return /beta_meta_series/.test(k); }), 'a huge list of episodes filled the TV\'s storage');
+
+  /* the resource says its own types; an empty answer leads to the next addon */
+  var nami = addon('nami', { name: 'Nami', types: ['movie'], idPrefixes: ['tt'], resources: [{ name: 'meta', types: ['series'], idPrefixes: ['anilist:', 'kitsu:'] }] });
+  c = setup({ 'https://nami/meta/series/anilist%3A3.json': { meta: { id: 'anilist:3', type: 'series', name: 'New', videos: [] } } }, [nami]);
+  c.detail.enter({ type: 'series', id: 'anilist:3', preview: { name: 'New' } });
+  assert.strictEqual(c.labels(), 'watch,playBest,similar,libraryButton', 'a series without episodes yet has nothing to press');
+  assert.strictEqual(c.shown, undefined, 'a series without episodes opened its sources by itself');
+  var empty = addon('empty', { name: 'E', types: ['series'], idPrefixes: ['kitsu'], resources: ['meta'] }), both = { 'https://empty/meta/series/kitsu%3A7.json': { meta: {} } };
+  both[KITSU] = { meta: { id: 'kitsu:7', type: 'series', name: 'Short', videos: videos(3) } };
+  c = setup(both, [empty]);
+  c.detail.enter({ type: 'series', id: 'kitsu:7' });
+  assert.strictEqual(c.detail.meta.name, 'Short', 'an empty answer was taken for the title');
+
+  /* nobody describes it: the page of what the card knew, and asking again */
+  c = setup({});
+  c.detail.enter({ type: 'series', id: 'anilist:9', preview: { name: 'Known', poster: 'p' } });
+  assert.strictEqual(c.labels(), 'retry,watch,playBest,libraryButton', 'a title nobody describes left a page with nothing to press');
+  assert.strictEqual(c.els.dTitle.textContent, 'Known', 'what the card knew was lost');
+  c = setup({ 'https://cinemeta/meta/series/tt9.json': { meta: { id: 'tt9', type: 'series', name: 'By IMDb', videos: [{ id: 'tt9:1:1', season: 1, episode: 1 }] } } });
+  c.detail.enter({ type: 'series', id: 'tmdb:9', preview: { name: 'Known', imdb_id: 'tt9' } });
+  assert.strictEqual(c.detail.id + c.detail.meta.name, 'tt9By IMDb', 'the IMDb id the catalog gave was not tried');
+
+  /* films: a special of several parts is chosen from; the video the addon names is the one played */
+  assert.strictEqual(c.titleType('movie', { type: 'movie', videos: videos(3) }), 'series', 'the parts of a film cannot be chosen');
+  assert.strictEqual(c.titleType('series', { type: 'movie', videos: videos(1) }), 'movie', 'a film the catalog calls a series was not shown as a film');
+  assert.strictEqual(c.filmVideo('tmdb:1', { behaviorHints: { defaultVideoId: 'tt1' } }), 'tt1', 'the video the addon names was not used');
+  assert.strictEqual(c.filmVideo('tt1', { videos: [] }), 'tt1', 'a film lost its own id');
+
+  /* in Portuguese: the synopsis and the episodes through the IMDb id, the season keeps its name */
+  var pt = {}; pt[KITSU] = { meta: { id: 'kitsu:7', type: 'series', name: 'Show Season 2', description: 'English', imdb_id: 'tt7', videos: videos(2) } };
+  pt['/tmdb-text?type=series&id=tt7&lang=pt-BR&brief=1'] = { meta: { name: 'Série', description: 'Português' } };
+  pt['/tmdb-text?type=series&id=tt7&lang=pt-BR'] = { meta: { name: 'Série', description: 'Português', videos: [{ season: 1, episode: 1, name: 'Errado' }, { season: 2, episode: 1, name: 'Certo' }] } };
+  c = setup(pt, [], 'pt-BR');
+  var translated;
+  c.getMeta('series', 'kitsu:7', function (m) { translated = m; });
+  assert.strictEqual([translated.name, translated.description, translated.videos[0].name].join('|'), 'Show Season 2|Português|Certo', 'an anime was not translated through its IMDb id');
+  /* described by another addon, without IMDb ids: Kitsu's are added */
+  var plain = videos(2).map(function (v) { return { id: v.id, season: 1, episode: v.episode, title: v.title }; });
+  pt['https://empty/meta/series/kitsu%3A7.json'] = { meta: { id: 'kitsu:7', type: 'series', name: 'Other', videos: plain } };
+  c = setup(pt, [empty], 'pt-BR');
+  c.getMeta('series', 'kitsu:7', function (m) { translated = m; });
+  assert.strictEqual([translated.name, translated.description, translated.videos[0].name].join('|'), 'Other|Português|Certo', 'an anime described by another addon was not translated');
+  assert.strictEqual(JSON.stringify(c.knownTwin('kitsu:7:2')), '{"type":"series","id":"tt7:2:2"}', 'the IMDb id of the episode on screen is not known');
 })();
 /* a long synopsis turns a page of whole lines at a time and goes back to its start after the last page (text-pages.js) */
 (function () {
@@ -318,7 +429,7 @@ assert.strictEqual(seededKept.filter(function (item) { return item.addon === 'Ot
 assert.strictEqual(seededKept.filter(function (item) { return item.addon === 'Torrents'; }).length, 45, 'the rest of the list did not go by rank');
 assert.ok(!sourceHas(source, "location.assign('/play?u='"), 'beta player fallback leaked a source URL into browser history');
 assert.ok(!sourceHas(source, 'self.poll=setInterval'), 'QR polling still allows overlapping interval requests');
-assert.ok(sourceHas(source, "if(this.type!=='series')this.addBtn(tx(simpleMode()?'sourcesButton':'watch')"), 'movie details do not expose an explicit Watch action, or the whole list in Simple');
+assert.ok(sourceHas(source, "if(!this.series)this.addBtn(tx(simpleMode()?'sourcesButton':'watch')"), 'movie details do not expose an explicit Watch action, or the whole list in Simple');
 assert.ok(sourceHas(source, 'detail.head===m&&detail.id===mediaId'), 'late detail artwork can overwrite the current title');
 assert.ok(sourceHas(source, 'function queuePointerHover(target)'), 'Magic Remote hover navigation is not debounced');
 assert.ok(sourceHas(source, "def.k==='__reload'"), 'Settings recovery action is not wired');
@@ -626,7 +737,9 @@ assert.strictEqual(matchNext([{ addon:'Torrentio',quality:'1080p',title:'x.rar',
   t.ctx.featured.shownAt = 0;
   t.tick();
   assert.strictEqual(t.applied.pop(), 'b', 'the next title did not pass by itself');
+  t.ctx.home.rowIdx = 4;
   t.ctx.featuredKey(40);
+  assert.strictEqual(t.ctx.home.rowIdx, 0, 'Down skipped to the row that was ready first');
   assert.strictEqual(t.ctx.home.top, false, 'Down did not go to the rows');
   var small = load(true);
   small.ctx.featured.shownAt = 0;

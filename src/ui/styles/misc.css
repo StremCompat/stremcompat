@@ -155,16 +155,16 @@ body.lite .card.folder.f .fart{box-shadow:0 0 0 4px #fff!important}
   #pfEdBtns{margin-top:24px}
   #pfEdBtns span{padding:9px 30px;font-size:18px}
 }
-#boot{position:fixed;top:0;left:0;right:0;bottom:0;background:radial-gradient(ellipse at 50% 42%,rgba(20,184,166,.10),rgba(10,10,11,0) 38%),#0a0a0b;z-index:100;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center}
-#boot .bootbox{text-align:center;width:360px}
-#boot .lg{width:94px;height:94px;-webkit-animation:bb 1.8s ease-in-out infinite;animation:bb 1.8s ease-in-out infinite}
-#boot .bt{margin-top:18px;font-size:27px;font-weight:700;letter-spacing:.6px}
-#boot .btrack{height:3px;margin:28px auto 0;width:220px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
-#boot .bfill{height:100%;width:34%;border-radius:3px;background:#22D3EE;-webkit-animation:loadline 1.45s ease-in-out infinite;animation:loadline 1.45s ease-in-out infinite}
-@-webkit-keyframes bb{0%,100%{opacity:.72}50%{opacity:1}}
-@keyframes bb{0%,100%{opacity:.72}50%{opacity:1}}
-@-webkit-keyframes loadline{0%{-webkit-transform:translateX(-120%)}100%{-webkit-transform:translateX(330%)}}
-@keyframes loadline{0%{transform:translateX(-120%)}100%{transform:translateX(330%)}}
+/* the cover of ui/opening.js: the icon alone, or (back) the title's picture as in the player */
+#boot{position:fixed;top:0;left:0;right:0;bottom:0;background:#0a0a0b center/cover no-repeat;z-index:100;opacity:1;-webkit-transition:opacity .25s ease;transition:opacity .25s ease}
+#boot.out{opacity:0}
+#boot .lg{position:absolute;top:50%;left:50%;width:76px;height:76px;margin:-38px 0 0 -38px}
+#boot.back .lg{display:none}
+#boot.back:before{content:"";position:absolute;top:0;left:0;right:0;bottom:0;background:radial-gradient(ellipse at center,rgba(10,10,11,.5),rgba(10,10,11,.93))}
+#boot .bspin{position:absolute;top:50%;left:50%;width:30px;height:30px;margin:74px 0 0 -18px;border:3px solid rgba(255,255,255,.16);border-top-color:rgba(255,255,255,.75);border-radius:50%;opacity:0}
+#boot.slow .bspin{opacity:1;-webkit-animation:bspin 1s linear infinite;animation:bspin 1s linear infinite}
+@-webkit-keyframes bspin{to{-webkit-transform:rotate(360deg)}}
+@keyframes bspin{to{transform:rotate(360deg)}}
 /* faded official Stremio logo shown where cover art would be (Settings + empty Search) */
 #logobg{position:fixed;top:0;left:0;right:0;height:74%;background:url(/logo.png) center 32%/196px no-repeat;opacity:0;transition:opacity .5s ease;z-index:0}
 #logobg.on{opacity:.09}

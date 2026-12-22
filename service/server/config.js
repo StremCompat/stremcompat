@@ -1,6 +1,7 @@
 // Paths and the build profile (port, identity, limits) for the local server.
 
 var path = require('path');
+var { ANIME_ADDON, ANIME_ID } = require('./title-ids');
 
 var DIR = path.join(__dirname, '..');
 
@@ -37,10 +38,22 @@ var FFPROBE = process.env.TV_FFPROBE || path.join(DIR, 'bin', 'ffprobe');
 function cinemeta() {
   return process.env.SC_CINEMETA_URL || 'https://v3-cinemeta.strem.io';
 }
+/* where a title is described without the account's addons: Cinemeta, or the Kitsu addon for its ids */
+function metaUrl(type, id) {
+  return (
+    (ANIME_ID.test(id) ? process.env.SC_ANIME_URL || ANIME_ADDON : cinemeta()) +
+    '/meta/' +
+    encodeURIComponent(type) +
+    '/' +
+    encodeURIComponent(id) +
+    '.json'
+  );
+}
 
 module.exports = {
   APP_VERSION: APP_VERSION,
   cinemeta: cinemeta,
+  metaUrl: metaUrl,
   DIR: DIR,
   ENGINE: ENGINE,
   FFMPEG: FFMPEG,

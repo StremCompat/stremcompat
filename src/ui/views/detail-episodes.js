@@ -60,7 +60,7 @@ detail.markWatched = function () {
 };
 detail.buildSeasons = function () {
   var model = buildEpisodeModel((this.meta && this.meta.videos) || []);
-  this.seasons = model.seasons;
+  this.seasons = seasonParts(model.seasons);
   this.linearEps = model.linear;
   if (this.seasonIdx >= this.seasons.length) this.seasonIdx = Math.max(0, this.seasons.length - 1);
   if (this.rangeIdx * 50 >= this.linearEps.length)
@@ -123,6 +123,7 @@ detail.buildSeasonControls = function () {
   if (this.episodeMode === 'season') {
     var se = this.seasons[this.seasonIdx];
     label = se ? (se.n === 0 ? tx('specials') : tx('season', se.n)) : tx('season', 1);
+    if (se && se.from) label += '  ·  ' + se.from + '–' + se.to;
   } else {
     /* label the range with the overall numbers its cards show: provider absolute
        numbers can skip, so positions and numbers are not always the same */

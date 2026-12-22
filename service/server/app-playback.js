@@ -7,6 +7,7 @@ var { readJsonBody, sendJson } = require('./http-util');
 var { playerConstants, playerContext } = require('./player-page');
 var { getStreamRef, storeStreamRef } = require('./stream-refs');
 var { releaseTorrents } = require('./streaming-server');
+var { episodeOfId } = require('./title-ids');
 var { seriesVideos, setWatched } = require('./watched');
 var runtime = require('./app-runtime');
 
@@ -278,10 +279,10 @@ function finish(L, p, session, toNext) {
     s.timeOffset = 1;
     s.timeWatched = 0;
     s.flaggedWatched = 0;
-    var parts = p.next.split(':');
-    if (parts.length >= 3) {
-      s.season = parseInt(parts[parts.length - 2], 10) || 0;
-      s.episode = parseInt(parts[parts.length - 1], 10) || 0;
+    var at = episodeOfId(p.next);
+    if (at) {
+      s.season = at.season;
+      s.episode = at.episode;
     }
   }
   it._mtime = new Date().toISOString();

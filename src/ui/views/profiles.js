@@ -143,6 +143,9 @@ function profileAsked() {
 /* after choosing, the app starts again with that profile; the screen stays up until then */
 function reloadWithProfile() {
   rememberProfileAsked();
+  try {
+    sessionStorage.setItem('coverArt', '');
+  } catch (e) {}
   location.reload();
 }
 /* When the app is opened a Nuvio account asks who is watching, with the last profile chosen in

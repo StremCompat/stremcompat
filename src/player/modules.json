@@ -3,6 +3,7 @@
   "../platform/lg/player.js",
   "../shared/strings.js",
   "../shared/watch-state.js",
+  "../../service/server/title-ids.js",
   "../shared/stream-addons.js",
   "../shared/source-info.js",
   "../shared/subtitle-look.js",

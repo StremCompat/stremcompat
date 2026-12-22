@@ -29,9 +29,9 @@ function dismissNp() {
     L.textContent = P.nextEpisode;
     B.textContent = P.playNext;
     if (NEXTTITLE) T.textContent = NEXTTITLE;
-    else if (NEXTVID && NEXTVID.indexOf(':') > 0) {
-      var npp = NEXTVID.split(':');
-      T.textContent = 'S' + npp[npp.length - 2] + ' E' + npp[npp.length - 1];
+    else {
+      var at = episodeOfId(NEXTVID);
+      if (at) T.textContent = tx('cwEpisode', at.season, at.episode);
     }
     if (NEXTTHUMB) {
       var npi = document.getElementById('npI');
@@ -114,7 +114,7 @@ function nextEpisodeAddons() {
   try {
     list = JSON.parse(localStorage.getItem('addons') || '[]');
   } catch (e) {}
-  var ads = streamAddonsIn(list, TYPE || 'series');
+  var ads = addonsFor(list, 'stream', TYPE || 'series');
   for (var i = 0; i < ads.length; i++)
     if (!/^https?:\/\/(?:127\.0\.0\.1|localhost):11470(?:\/|$)/i.test(ads[i].base)) out.push(ads[i]);
   return out;

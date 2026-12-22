@@ -99,6 +99,28 @@ function buildEpisodeModel(videos) {
   }
   return { seasons: seasons, linear: linear };
 }
+/* A season longer than this is walked in parts of PART_EPISODES: Kitsu gives the 1,421 episodes of
+   One Piece as one season, and drawing them all at once stopped the TV. */
+var LONG_SEASON = 75,
+  PART_EPISODES = 50;
+/* the seasons as the title page walks them: { n, eps }, with from and to (episode numbers) when it
+   is a part of one */
+function seasonParts(seasons) {
+  var out = [];
+  seasons.forEach(function (se) {
+    if (se.eps.length <= LONG_SEASON) return out.push(se);
+    for (var i = 0; i < se.eps.length; i += PART_EPISODES) {
+      var eps = se.eps.slice(i, i + PART_EPISODES);
+      out.push({
+        n: se.n,
+        eps: eps,
+        from: eps[0]._stremSeasonEpisode,
+        to: eps[eps.length - 1]._stremSeasonEpisode
+      });
+    }
+  });
+  return out;
+}
 /* Episodes watched on any Stremio app, from the library item's `watched` field decoded by
    the local server (/watchedbits). Same rule as stremio-watched-bitfield: video ids ordered
    by season then episode (season 0 first, ties keep the addon order), and the stored bits
@@ -212,7 +234,8 @@ function enrichEpisodeMetadata(type, id, meta, cb) {
   }
   for (var i = 0; i < bases.length; i++) {
     var b = bases[i];
-    if (b && b !== CIN && !seen[b]) {
+    /* the one the episodes came from has nothing to add */
+    if (b && b !== CIN && b !== meta.from && !seen[b]) {
       seen[b] = 1;
       queue.push(b);
     }

@@ -1497,6 +1497,49 @@ var CREDITS_THRESHOLD = 0.9;
 function watchFinished(offsetMs, durationMs) {
   return durationMs > 0 && offsetMs > durationMs * CREDITS_THRESHOLD;
 }
+// The ids addons give titles and videos; the same file runs in the interface, the player and the
+// local server (src/ui/modules.json, src/player/modules.json), so it stays in ES5.
+
+/* Titles the public Kitsu addon describes, for the catalogs that list anime by these ids without
+   describing them (Torrent Catalogs) */
+var ANIME_ADDON = 'https://anime-kitsu.strem.fun';
+var ANIME_ID = /^(kitsu|mal|anilist|anidb):\d+/;
+/* kitsu:7442:5 is episode 5 of the title kitsu:7442, not of season 7442; these services give each
+   season a title of its own */
+var SEASONLESS_EPISODE = /^(?:kitsu(?:-nsfw)?|mal|anilist|anidb|simkl|tmdb|tvdb|trakt):\d+:(\d+)$/;
+
+/* { season, episode } of a video id, or null when it names none */
+function episodeOfId(vid) {
+  var id = String(vid || ''),
+    m = id.match(SEASONLESS_EPISODE);
+  if (m) return { season: 1, episode: parseInt(m[1], 10) };
+  m = id.match(/:(\d+):(\d+)$/);
+  return m ? { season: parseInt(m[1], 10), episode: parseInt(m[2], 10) } : null;
+}
+/* The same video by its IMDb id ({ type, id }), where the addon that describes the title says it
+   (Kitsu does), for the addons that only know IMDb ids; null without one */
+function imdbTwin(meta, vid) {
+  if (!meta || /^tt/.test(vid)) return null;
+  var videos = meta.videos || [];
+  if (meta.type === 'movie' && videos.length < 2)
+    return /^tt\d/.test(meta.imdb_id || '') ? { type: 'movie', id: meta.imdb_id } : null;
+  for (var i = 0; i < videos.length; i++) {
+    var v = videos[i];
+    if (!v || v.id !== vid) continue;
+    return /^tt\d/.test(v.imdb_id || '') && v.imdbSeason != null && v.imdbEpisode > 0
+      ? { type: 'series', id: v.imdb_id + ':' + v.imdbSeason + ':' + v.imdbEpisode }
+      : null;
+  }
+  return null;
+}
+
+if (typeof module === 'object' && module.exports)
+  module.exports = {
+    ANIME_ADDON: ANIME_ADDON,
+    ANIME_ID: ANIME_ID,
+    episodeOfId: episodeOfId,
+    imdbTwin: imdbTwin
+  };
 // Which installed addons answer stream requests; shared by the interface and the player.
 function addonBase(a) {
   return String(a.transportUrl || '').replace(/\/manifest\.json.*$/, '');
@@ -1542,8 +1585,24 @@ function addonsFor(a, resource, type, id) {
   }
   return out;
 }
-function streamAddonsIn(a, type) {
-  return addonsFor(a, 'stream', type);
+/* Who is asked about a video, and by which id: each addon that knows `vid` by it, and the ones that
+   only know IMDb ids by the video's IMDb id (twin, title-ids.js), when it has one */
+function addonsForVideo(a, resource, type, vid, twin) {
+  var out = [],
+    seen = {};
+  function add(list, askType, askId) {
+    for (var i = 0; i < list.length; i++) {
+      var key = list[i].base + list[i].query;
+      if (seen[key]) continue;
+      seen[key] = 1;
+      list[i].type = askType;
+      list[i].vid = askId;
+      out.push(list[i]);
+    }
+  }
+  add(addonsFor(a, resource, type, vid), type, vid);
+  if (twin) add(addonsFor(a, resource, twin.type, twin.id), twin.type, twin.id);
+  return out;
 }
 /* <base>/<resource>/<type>/<id>[/<extra>].json<query>, extra as Stremio encodes it:
    videoHash=..&videoSize=..&filename=.. */
@@ -2178,6 +2237,10 @@ function setArt(host, u) {
 }
 // ---- loading art is embedded server-side (no flash): show logo+backdrop now ----
 if (BG) load.style.backgroundImage = 'url("' + BG + '")';
+/* the interface opens under the same picture, however this page is left (ui/opening.js) */
+try {
+  sessionStorage.setItem('coverArt', '1' + BG);
+} catch (e) {}
 var bufArt = document.getElementById('bufart');
 if (LOGO) {
   setArt(document.getElementById('tlogo'), LOGO);
@@ -2548,10 +2611,10 @@ function finishSession(toNext) {
     s.timeOffset = 1;
     s.timeWatched = 0;
     s.flaggedWatched = 0;
-    var pp = NEXTVID.split(':');
-    if (pp.length >= 3) {
-      s.season = parseInt(pp[pp.length - 2], 10) || 0;
-      s.episode = parseInt(pp[pp.length - 1], 10) || 0;
+    var at = episodeOfId(NEXTVID);
+    if (at) {
+      s.season = at.season;
+      s.episode = at.episode;
     }
   }
   sessionDone = true;
@@ -2850,7 +2913,7 @@ function subtitleAddons() {
   try {
     list = JSON.parse(localStorage.getItem('addons') || '[]') || [];
   } catch (e) {}
-  return addonsFor(list, 'subtitles', TYPE, VID);
+  return addonsForVideo(list, 'subtitles', TYPE, VID, TWIN);
 }
 var extSubsLoading = false;
 function loadExtSubs() {
@@ -2873,7 +2936,15 @@ function loadExtSubs() {
         autoSub();
       }
     };
-    x.send(JSON.stringify({ ref: decodeURIComponent(ref), type: TYPE, vid: VID, addons: subtitleAddons() }));
+    x.send(
+      JSON.stringify({
+        ref: decodeURIComponent(ref),
+        type: TYPE,
+        vid: VID,
+        twin: TWIN,
+        addons: subtitleAddons()
+      })
+    );
   } catch (e) {
     extSubsLoading = false;
   }
@@ -4015,11 +4086,12 @@ function exit() {
   try {
     window.removeEventListener('popstate', onPop);
   } catch (e) {}
-  // one clean dark cover (same bg as the Stremio splash) so there is no flash, then a flag so
-  // the interface shows a single "Taking you back to the interface" loading splash.
+  // the title's picture over the video, the one the interface opens under (ui/opening.js), then a
+  // flag so its title page does not open the sources again
   try {
     var cov = document.createElement('div');
     cov.id = 'gocov';
+    if (BG) cov.style.backgroundImage = 'url("' + BG + '")';
     document.body.appendChild(cov);
   } catch (e) {}
   try {
@@ -5091,9 +5163,9 @@ function dismissNp() {
     L.textContent = P.nextEpisode;
     B.textContent = P.playNext;
     if (NEXTTITLE) T.textContent = NEXTTITLE;
-    else if (NEXTVID && NEXTVID.indexOf(':') > 0) {
-      var npp = NEXTVID.split(':');
-      T.textContent = 'S' + npp[npp.length - 2] + ' E' + npp[npp.length - 1];
+    else {
+      var at = episodeOfId(NEXTVID);
+      if (at) T.textContent = tx('cwEpisode', at.season, at.episode);
     }
     if (NEXTTHUMB) {
       var npi = document.getElementById('npI');
@@ -5176,7 +5248,7 @@ function nextEpisodeAddons() {
   try {
     list = JSON.parse(localStorage.getItem('addons') || '[]');
   } catch (e) {}
-  var ads = streamAddonsIn(list, TYPE || 'series');
+  var ads = addonsFor(list, 'stream', TYPE || 'series');
   for (var i = 0; i < ads.length; i++)
     if (!/^https?:\/\/(?:127\.0\.0\.1|localhost):11470(?:\/|$)/i.test(ads[i].base)) out.push(ads[i]);
   return out;

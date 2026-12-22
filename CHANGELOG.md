@@ -4,6 +4,17 @@ What changed in each version, newest first. The full notes of each release are i
 
 ## Unreleased
 
+## 4.9.1
+
+- Anime: a season of more than 75 episodes is walked in parts of 50 (the Kitsu addon gives the 1,421 of One Piece as one season, all drawn at once), and lists over 400 episodes are not kept in the TV's storage.
+- `kitsu:7442:5` is episode 5, not season 7442: buttons, player, Continue Watching and what is sent to Nuvio (`service/server/title-ids.js`, shared by interface, player and server).
+- Titles of catalogs that do not describe them (Torrent Catalogs) are read from the public Kitsu addon; a meta resource's own types count; an empty answer leads to the next addon; a title nobody describes keeps what its card knew, with Try again and Watch, instead of an empty page.
+- Addons that only know IMDb ids are asked for sources and subtitles of an anime by its IMDb id, which Kitsu gives; its synopsis and episodes are translated through it, and the player has its episode list.
+- Films of several parts show them; the video an addon names (`defaultVideoId`) is the one played; synopses lose their HTML.
+- Discover: an addon that does not answer says so and is asked again with OK (it was "Nothing found", kept as the end of the list); opens on the last type, catalog and genre; catalogs of the same name say whose they are.
+- The way to the player and back is under the title's picture, with a short fade, instead of the opening screen; Home comes back with the rows kept on the TV. The opening screen is the icon alone, with a ring after 3 s.
+- Home: Down from the featured titles goes to the first row, not to the one that finished loading first.
+
 ## 4.9.0
 
 - Subtitles: every line of the moment is drawn, not only the first (a sign hid what was said while it showed); ASS and SSA keep their places, points of the picture (`\pos`), sizes, italics, bold and colours, also for tracks inside the video, which FFprobe now reads line by line (FFmpeg's SRT lost them); italics and places of SRT and WebVTT; vector drawings no longer shown as text. "Keep the position, italics and colours of the file" is on by default.

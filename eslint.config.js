@@ -55,7 +55,12 @@ module.exports = [
     languageOptions: {
       ecmaVersion: 5,
       sourceType: 'script',
-      globals: Object.assign({}, globals.browser, { PalmServiceBridge: 'readonly', tizen: 'readonly' })
+      globals: Object.assign({}, globals.browser, {
+        PalmServiceBridge: 'readonly',
+        tizen: 'readonly',
+        /* title-ids.js also runs in Node.js, and looks */
+        module: 'readonly'
+      })
     },
     rules: browserCorrectness
   },
@@ -69,6 +74,7 @@ module.exports = [
       globals: Object.assign({}, globals.browser, {
         PalmServiceBridge: 'readonly',
         tizen: 'readonly',
+        module: 'readonly',
         URL: 'readonly',
         ADDON: 'readonly',
         ADDONBASE: 'readonly',
@@ -77,6 +83,7 @@ module.exports = [
         TYPE: 'readonly',
         ID: 'readonly',
         VID: 'readonly',
+        TWIN: 'readonly',
         LOGO: 'readonly',
         BG: 'readonly',
         POSTER: 'readonly',

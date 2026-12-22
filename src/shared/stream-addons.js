@@ -43,8 +43,24 @@ function addonsFor(a, resource, type, id) {
   }
   return out;
 }
-function streamAddonsIn(a, type) {
-  return addonsFor(a, 'stream', type);
+/* Who is asked about a video, and by which id: each addon that knows `vid` by it, and the ones that
+   only know IMDb ids by the video's IMDb id (twin, title-ids.js), when it has one */
+function addonsForVideo(a, resource, type, vid, twin) {
+  var out = [],
+    seen = {};
+  function add(list, askType, askId) {
+    for (var i = 0; i < list.length; i++) {
+      var key = list[i].base + list[i].query;
+      if (seen[key]) continue;
+      seen[key] = 1;
+      list[i].type = askType;
+      list[i].vid = askId;
+      out.push(list[i]);
+    }
+  }
+  add(addonsFor(a, resource, type, vid), type, vid);
+  if (twin) add(addonsFor(a, resource, twin.type, twin.id), twin.type, twin.id);
+  return out;
 }
 /* <base>/<resource>/<type>/<id>[/<extra>].json<query>, extra as Stremio encodes it:
    videoHash=..&videoSize=..&filename=.. */

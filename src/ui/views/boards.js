@@ -28,9 +28,13 @@ var disc = {
   cols: 6,
   zone: 'filters',
   built: false,
+  /* the last choice was read, or one was made */
+  chosen: false,
   gen: 0,
   loading: false,
   ended: false,
+  /* the addon did not answer: OK (or going down again) asks it once more */
+  failed: false,
   skip: 0,
   request: null,
   cacheKey: '',
@@ -44,6 +48,7 @@ var disc = {
     this.filterIdx = back ? p.filterIdx || 0 : 0;
     if (back && typeof p.idx === 'number') this.idx = Math.min(p.idx, Math.max(0, this.items.length - 1));
     this.filterOpen = false;
+    if (!this.chosen) this.restoreChoice();
     this.refreshChoices();
     this.renderFilters();
     if (!this.built) {
@@ -68,9 +73,25 @@ var disc = {
           this.catalogIdx = c;
     this.genreIdx = 0;
     this.idx = 0;
+    this.chosen = true;
     this.built = false;
     topNav.idx = chipTarget.indexOf('disc');
     goScr('disc');
+  },
+  /* the app opens Discover on the type, catalog and genre chosen last; one no longer there leaves
+     the first of its list */
+  restoreChoice: function () {
+    var last = lsJson('discoverLast') || {};
+    function at(list, name, value) {
+      for (var i = 0; i < list.length; i++) if (list[i][name] === value) return i;
+      return 0;
+    }
+    this.chosen = true;
+    this.typeIdx = at(discoverTypes(), 'value', last.type);
+    this.refreshChoices();
+    this.catalogIdx = at(this.catalogs, 'key', last.catalog);
+    this.refreshChoices();
+    this.genreIdx = at(this.genres, 'value', last.genre);
   },
   focusTop: function () {
     this.zone = 'filters';
@@ -175,6 +196,11 @@ var disc = {
     } else this.genreIdx = this.optionIdx;
     this.filterOpen = false;
     this.refreshChoices();
+    lsSet('discoverLast', {
+      type: this.selectedType(),
+      catalog: (this.currentCatalog() || {}).key,
+      genre: this.currentGenre().value
+    });
     this.renderFilters();
     this.idx = 0;
     this.load();
@@ -193,6 +219,7 @@ var disc = {
     this.request = null;
     this.loading = false;
     this.ended = false;
+    this.failed = false;
     this.skip = 0;
     this.items = [];
     this.cacheKey =
@@ -214,62 +241,74 @@ var disc = {
       cap = discoverMax();
     if (!url) return;
     this.loading = true;
-    this.request = xhrJson(url, function (j) {
-      if (self.gen !== gen) return;
-      self.loading = false;
-      self.request = null;
-      var metas = (j && j.metas) || [],
-        incoming = [],
-        seen = {},
-        i;
-      if (refresh) self.ended = false;
-      for (i = 0; i < self.items.length; i++) seen[self.items[i].type + ':' + self.items[i].id] = true;
-      for (i = 0; i < metas.length; i++) {
-        var m = metas[i],
-          type = m.type || self.selectedType(),
-          id = type + ':' + m.id;
-        if (!m.id || seen[id]) continue;
-        seen[id] = true;
-        incoming.push({
-          id: m.id,
-          type: type,
-          name: m.name,
-          poster: m.poster,
-          background: m.background,
-          logo: m.logo,
-          description: m.description,
-          releaseInfo: m.releaseInfo,
-          year: m.year,
-          runtime: m.runtime,
-          imdbRating: m.imdbRating
-        });
-      }
-      if (refresh && offset === 0 && self.items.length) {
-        var first = incoming,
-          merged = [],
-          all = first.concat(self.items),
-          dedupe = {};
-        for (i = 0; i < all.length && merged.length < cap; i++) {
-          var dk = all[i].type + ':' + all[i].id;
-          if (!dedupe[dk]) {
-            dedupe[dk] = true;
-            merged.push(all[i]);
-          }
+    this.request = xhrJson(
+      url,
+      function (j, failure) {
+        if (self.gen !== gen) return;
+        self.loading = false;
+        self.request = null;
+        /* what is already there stays, and the list is not taken for finished */
+        self.failed = !!failure;
+        if (failure) {
+          if (self.items.length) return;
+          if (!self.filterOpen) self.zone = 'grid';
+          return self.renderGrid();
         }
-        self.items = merged;
-      } else for (i = 0; i < incoming.length && self.items.length < cap; i++) self.items.push(incoming[i]);
-      self.skip = Math.max(self.skip, offset + metas.length);
-      if (!metas.length || (!incoming.length && offset > 0) || self.items.length >= cap) self.ended = true;
-      /* only the first pages are kept for the next visit: the rest comes again from the addon */
-      lsSet(self.cacheKey, {
-        v: 3,
-        t: Date.now(),
-        items: self.items.slice(0, DISCOVER_CACHED),
-        skip: Math.min(self.skip, DISCOVER_CACHED),
-        ended: self.ended && self.items.length <= DISCOVER_CACHED
-      });
-      self.renderGrid();
-    });
+        var metas = (j && j.metas) || [],
+          incoming = [],
+          seen = {},
+          i;
+        if (refresh) self.ended = false;
+        for (i = 0; i < self.items.length; i++) seen[self.items[i].type + ':' + self.items[i].id] = true;
+        for (i = 0; i < metas.length; i++) {
+          var m = metas[i],
+            type = m.type || self.selectedType(),
+            id = type + ':' + m.id;
+          if (!m.id || seen[id]) continue;
+          seen[id] = true;
+          incoming.push({
+            id: m.id,
+            type: type,
+            name: m.name,
+            poster: m.poster,
+            background: m.background,
+            imdb_id: m.imdb_id,
+            logo: m.logo,
+            description: m.description,
+            releaseInfo: m.releaseInfo,
+            year: m.year,
+            runtime: m.runtime,
+            imdbRating: m.imdbRating
+          });
+        }
+        if (refresh && offset === 0 && self.items.length) {
+          var first = incoming,
+            merged = [],
+            all = first.concat(self.items),
+            dedupe = {};
+          for (i = 0; i < all.length && merged.length < cap; i++) {
+            var dk = all[i].type + ':' + all[i].id;
+            if (!dedupe[dk]) {
+              dedupe[dk] = true;
+              merged.push(all[i]);
+            }
+          }
+          self.items = merged;
+        } else for (i = 0; i < incoming.length && self.items.length < cap; i++) self.items.push(incoming[i]);
+        self.skip = Math.max(self.skip, offset + metas.length);
+        if (!metas.length || (!incoming.length && offset > 0) || self.items.length >= cap) self.ended = true;
+        /* only the first pages are kept for the next visit: the rest comes again from the addon */
+        lsSet(self.cacheKey, {
+          v: 3,
+          t: Date.now(),
+          items: self.items.slice(0, DISCOVER_CACHED),
+          skip: Math.min(self.skip, DISCOVER_CACHED),
+          ended: self.ended && self.items.length <= DISCOVER_CACHED
+        });
+        self.renderGrid();
+      },
+      20000
+    );
   },
   maybeLoadMore: function () {
     if (this.zone === 'grid' && !this.loading && !this.ended && this.items.length - this.idx <= this.cols * 2)
@@ -307,7 +346,9 @@ var disc = {
       this.els.push(c);
     }
     if (!this.items.length && !this.loading)
-      host.innerHTML = emptyState(tx('nothingFound'), tx('nothingFoundHint'));
+      host.innerHTML = this.failed
+        ? emptyState(tx('addonsNoAnswer', this.currentCatalog().label), tx('pressOkRetry'))
+        : emptyState(tx('nothingFound'), tx('nothingFoundHint'));
     this.idx = Math.min(this.idx, Math.max(0, this.items.length - 1));
     this.paint();
   },
@@ -371,7 +412,7 @@ var disc = {
         this.filterIdx--;
       } else if (k === 39) this.filterIdx = Math.min(2, this.filterIdx + 1);
       else if (k === 40) {
-        if (this.items.length) this.zone = 'grid';
+        if (this.items.length || this.failed) this.zone = 'grid';
       } else if (k === 13) {
         this.openFilter();
         return true;
@@ -381,6 +422,13 @@ var disc = {
     }
     if (!this.items.length) {
       if (k === 38) this.zone = 'filters';
+      else if (k === 37) {
+        topNav.focus();
+        return true;
+      } else if (k === 13 && this.failed) {
+        this.zone = 'filters';
+        this.load();
+      }
       this.paint();
       return true;
     }

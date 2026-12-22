@@ -131,7 +131,20 @@
 <div id="setupPanel"><div id="suBox"><div id="suTitle"></div><div id="suOptions"></div><div id="suHint"></div></div></div>
 <div id="episodeJump"><div id="ejBox"><div id="ejTitle"></div><div id="ejValue"></div><div id="ejKeys"></div><div id="ejHint"></div></div></div>
 <div id="toast"></div>
-<div id="boot"><div class="bootbox"><img class="lg" src="/logo.png"><div class="bt">StremCompat</div><div class="btrack"><div class="bfill"></div></div></div></div>
+<div id="boot"><img class="lg" src="/logo.png"><div class="bspin"></div></div>
+<script>
+/* Before the first paint: coming back from the player shows the picture it had ('1' and its
+   address), and another profile a plain cover (''); only opening the app shows the icon. The
+   ring says it is still working when that takes long. */
+(function(){
+  var b=document.getElementById('boot'),left=null;
+  try{left=sessionStorage.getItem('coverArt');sessionStorage.removeItem('coverArt');}catch(e){}
+  window.__SC_FROM_PLAYER__=!!left;
+  if(left!==null)b.className='back';
+  if(left&&left.length>1)b.style.backgroundImage='url("'+left.slice(1).replace(/["\\]/g,'')+'")';
+  setTimeout(function(){if(!window.__SC_BOOT_DONE__&&!window.__SC_BOOT_FAILED__)b.className+=' slow';},3000);
+})();
+</script>
 
 <script>
 /* Kept separate from the application script: syntax/runtime failures in the main
@@ -155,7 +168,7 @@
     window.__SC_BOOT_MESSAGE__=String(message||'Unknown startup error');
     window.__SC_BOOT_LINE__=String(line||'');
     var b=document.getElementById('boot');if(!b)return;
-    b.style.background='#0a0a0b';b.style.color='#fff';b.style.fontFamily='Arial,sans-serif';
+    b.className='';b.style.display='block';b.style.background='#0a0a0b';b.style.color='#fff';b.style.fontFamily='Arial,sans-serif';
     b.style.textAlign='center';b.style.paddingTop='28vh';b.style.boxSizing='border-box';
     b.innerHTML='<div style="font-size:42px;font-weight:bold;margin-bottom:20px">StremCompat could not finish loading</div>'+
       '<div style="font-size:23px;color:#c3cad2;margin:0 auto 26px;max-width:1100px">'+String(message||'Unknown startup error').replace(/</g,'&lt;')+'</div>'+

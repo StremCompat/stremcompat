@@ -17,12 +17,16 @@ function currentFocusedItem() {
   ) {
     var se = detail.seasons && detail.seasons[detail.seasonIdx];
     if (!se || !se.eps || !se.eps.length) return null;
+    /* a long season comes in parts (seasonParts): the mark is for all of it */
     var vids = [],
       all = true;
-    for (var si = 0; si < se.eps.length; si++) {
-      vids.push(se.eps[si].id);
-      if (!detail.watchedMap[se.eps[si].id]) all = false;
-    }
+    detail.seasons.forEach(function (part) {
+      if (part.n !== se.n) return;
+      part.eps.forEach(function (v) {
+        vids.push(v.id);
+        if (!detail.watchedMap[v.id]) all = false;
+      });
+    });
     return {
       season: true,
       type: 'series',

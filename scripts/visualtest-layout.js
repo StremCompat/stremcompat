@@ -290,7 +290,7 @@ async function main() {
     var episodeList = [];
     for (var ei = 1; ei <= 8; ei++) episodeList.push({ id: 'visual-series:1:' + ei, season: 1, episode: ei, name: 'Episode ' + ei, overview: 'A lightweight episode summary used to verify the television layout.' });
     var seriesMeta = { id: 'visual-series', type: 'series', name: 'Visual Series', year: '2026', description: 'Series overview', genres: ['Drama'], videos: episodeList };
-    await protocol.call('Runtime.evaluate', { expression: "localStorage.setItem('beta_meta_series_visual-series',JSON.stringify({t:Date.now(),l:'en-US:2',meta:" + JSON.stringify(seriesMeta) + "}))" });
+    await protocol.call('Runtime.evaluate', { expression: "localStorage.setItem('beta_meta_series_visual-series',JSON.stringify({t:Date.now(),l:'en-US:3',meta:" + JSON.stringify(seriesMeta) + "}))" });
     await protocol.call('Page.navigate', { url: 'http://127.0.0.1:' + appPort + '/beta#detail/series/visual-series' });
     await delay(500);
     /* the page opens on its first button: Down twice passes the seasons and reaches the episodes */

@@ -1,8 +1,5 @@
 // Source discovery, quality/seeder/codec classification and per-profile source budget.
 /* ================= streams (generic: any addon that declares them) ================= */
-function streamAddons(type) {
-  return streamAddonsIn(remoteAddons(), type);
-}
 function qualityLabel(value) {
   return value === 'All'
     ? tx('all')
@@ -563,7 +560,7 @@ function sourceText(s) {
 }
 /* onLeft(names), when given, hears which addons are still to answer each time one does */
 function fetchStreams(type, vid, onPart, onDone, onLeft) {
-  var list = streamAddons(type);
+  var list = addonsForVideo(remoteAddons(), 'stream', type, vid, knownTwin(vid));
   var pending = list.length;
   var total = 0;
   var failed = [];
@@ -582,7 +579,7 @@ function fetchStreams(type, vid, onPart, onDone, onLeft) {
          more; not one that has no such title, nor one that timed out, which would double the wait */
       function ask(again) {
         xhrJson(
-          streamUrl(ad, type, vid),
+          streamUrl(ad, ad.type, ad.vid),
           function (j, failure, status) {
             if ((failure === 'offline' || status >= 500) && !again)
               return setTimeout(function () {
