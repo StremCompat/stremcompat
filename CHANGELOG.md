@@ -4,6 +4,14 @@ What changed in each version, newest first. The full notes of each release are i
 
 ## Unreleased
 
+## 4.9.2
+
+- Sources, language filters: flags an addon labels are read as it labels them (Meteor's audio and subtitle lines, Comet's audio); subtitles count whatever the audio is; about 25 more languages; "Legendado PT-BR" and "LEG" are subtitles, not a dub; "The Italian Job" is not Italian audio.
+- A list cut at 400 sources keeps the dubs and subtitles in the viewer's language, and some of every other (they have few seeders and were cut before the filter); the same file from two addons keeps the languages either gives.
+- The counts of languages, qualities and addon tabs are those of the list shown; a filter with nothing says so; sources without a language are "Not stated"; the last source is left out of a language filter; the badge shows the language filtered by first.
+- The side menu scrolls when it is longer than the screen (languages past the tenth could not be seen). Addon tabs answer to the Magic Remote.
+- The best source is a camera copy only when there is nothing else.
+
 ## 4.9.1
 
 - Anime: a season of more than 75 episodes is walked in parts of 50 (the Kitsu addon gives the 1,421 of One Piece as one season, all drawn at once), and lists over 400 episodes are not kept in the TV's storage.

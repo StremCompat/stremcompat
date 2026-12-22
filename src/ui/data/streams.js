@@ -13,7 +13,8 @@ window.__SC_STREAM_COMPAT__ = streamCompatibility;
 /* Short tags for the source list, read from the same advisory text: quality, language, what
    stands out in picture and sound (Dolby Vision, HDR, Atmos, DTS:X, IMAX, Remux, 5.1/7.1), size
    and seeders. Other codecs only show when they are a compatibility warning. */
-function sourceTags(s) {
+/* langKey: the language filter on, whose language the language badges show first */
+function sourceTags(s, langKey) {
   var t = streamText(s),
     low = t.toLowerCase(),
     out = [],
@@ -50,8 +51,9 @@ function sourceTags(s) {
   if (s.seeders >= 0) out.push({ t: tx('seedsTag', s.seeders), c: 'seed' });
   /* the audio and subtitle languages go right after the quality */
   var langTags = [];
-  if (s.langs && s.langs.length) langTags.push({ t: langTagText(s.langs), c: 'lang' });
-  if (s.subLangs && s.subLangs.length) langTags.push(subTag(s.subLangs));
+  var first = langKey && langKey !== 'All' ? langKey.slice(2) : langBase(UI_LANG);
+  if (s.langs && s.langs.length) langTags.push({ t: langTagText(s.langs, first), c: 'lang' });
+  if (s.subLangs && s.subLangs.length) langTags.push(subTag(s.subLangs, first));
   var at = 0;
   while (at < out.length && (out[at].c === 'cached' || out[at].c === 'q')) at++;
   Array.prototype.splice.apply(out, [at, 0].concat(langTags));
@@ -63,17 +65,28 @@ window.__SC_SOURCE_TEXT__ = sourceText;
 window.__SC_STREAM_LANGUAGES__ = streamLanguages;
 window.__SC_LANGUAGE_INFO__ = streamLanguageInfo;
 /* 'PT-BR', 'ES-LA · EN', 'MULTI', or the first two and '+2' when there are more */
-function langTagText(langs) {
-  var names = [];
-  for (var i = 0; i < langs.length; i++)
-    names.push(langs[i] === 'es-419' ? 'ES-LA' : langs[i] === 'multi' ? 'MULTI' : langs[i].toUpperCase());
+function langTagText(langs, first) {
+  /* past two there is only a count, so the language looked for goes in front */
+  function isFirst(code) {
+    return langBase(code) === first;
+  }
+  var names = langs
+    .filter(isFirst)
+    .concat(
+      langs.filter(function (code) {
+        return !isFirst(code);
+      })
+    )
+    .map(function (code) {
+      return code === 'es-419' ? 'ES-LA' : code.toUpperCase();
+    });
   return names.length > 2 ? names.slice(0, 2).join(' · ') + ' +' + (names.length - 2) : names.join(' · ');
 }
 /* 'LEG EN · PT +4' (subtitles), without the multi marker the words already imply */
-function subTag(langs) {
+function subTag(langs, first) {
   var named = [];
   for (var i = 0; i < langs.length; i++) if (langs[i] !== 'multi') named.push(langs[i]);
-  return { t: tx('subsTag') + ' ' + (named.length ? langTagText(named) : 'MULTI'), c: 'sublang' };
+  return { t: tx('subsTag') + ' ' + (named.length ? langTagText(named, first) : 'MULTI'), c: 'sublang' };
 }
 /* filter groups of a source: language bases, 'multi', or 'none' when nothing was detected */
 function langGroups(s) {
@@ -103,15 +116,60 @@ function subtitleGroups(s) {
   }
   return out;
 }
+/* every key of the language filter a source answers to */
+function languageKeys(s) {
+  return langGroups(s)
+    .map(function (code) {
+      return 'a:' + code;
+    })
+    .concat(
+      subtitleGroups(s).map(function (code) {
+        return 's:' + code;
+      })
+    );
+}
 /* a language group by its own name, as in the lists of languages */
 function sourceLanguageLabel(code) {
   if (code === 'none') return tx('langOther');
   if (code === 'multi') return 'Multi';
   for (var i = 0; i < SOURCE_LANGUAGES.length; i++)
     if (SOURCE_LANGUAGES[i][0] === code) return SOURCE_LANGUAGES[i][1];
-  return { ru: 'Русский', hi: 'हिन्दी', zh: '中文' }[code] || code.toUpperCase();
+  return OTHER_LANGUAGES[code] || code.toUpperCase();
 }
 window.__SC_IN_LANG_FILTER__ = inLangFilter;
+/* the languages only the filter offers, by their own names */
+var OTHER_LANGUAGES = {
+  zh: '中文',
+  ru: 'Русский',
+  hi: 'हिन्दी',
+  pl: 'Polski',
+  uk: 'Українська',
+  tr: 'Türkçe',
+  nl: 'Nederlands',
+  cs: 'Čeština',
+  sk: 'Slovenčina',
+  hu: 'Magyar',
+  ro: 'Română',
+  bg: 'Български',
+  el: 'Ελληνικά',
+  sv: 'Svenska',
+  no: 'Norsk',
+  da: 'Dansk',
+  fi: 'Suomi',
+  hr: 'Hrvatski',
+  sr: 'Srpski',
+  sl: 'Slovenščina',
+  lt: 'Lietuvių',
+  lv: 'Latviešu',
+  et: 'Eesti',
+  ar: 'العربية',
+  he: 'עברית',
+  fa: 'فارسی',
+  th: 'ไทย',
+  vi: 'Tiếng Việt',
+  id: 'Bahasa Indonesia',
+  ms: 'Bahasa Melayu'
+};
 /* the languages a source can be chosen in, by their own names (Settings, Best source) */
 var SOURCE_LANGUAGES = [
   ['pt', 'Português'],
@@ -157,10 +215,18 @@ function bestSource(items, quality, language) {
   var playable = items.filter(function (s) {
     return !s.stored && !(s.compatRank > 0) && !(s.compatLabels || []).length;
   });
-  if (!playable.length)
-    playable = items.filter(function (s) {
-      return !s.stored && s.compatRank < 4 && !(s.unsupported || []).length;
-    });
+  /* A camera copy names no codec, so it has no warning and used to win. It is left for when there is
+     nothing else: a release that will start well is better even with something to check (E-AC-3). */
+  var clean = playable.filter(notCamCopy);
+  if (!playable.length || clean.length < playable.length) {
+    var toCheck = items.filter(function (s) {
+        return !s.stored && s.compatRank < 4 && !(s.unsupported || []).length;
+      }),
+      released = toCheck.filter(notCamCopy);
+    if (clean.some(startsWell)) playable = clean;
+    else if (released.length) playable = released;
+    else if (!playable.length) playable = toCheck;
+  }
   /* the language asked for first, then multi-audio, keeping the list's order within each */
   if (language && language !== 'Auto')
     playable = playable
@@ -187,14 +253,15 @@ function bestSource(items, quality, language) {
    a healthy 1080p. */
 var HEALTHY_SEEDERS = 10,
   BEST_QUALITIES = ['1080p', '4K', '720p'];
+/* a torrent (a seeder count, or the engine's address) starts well with enough seeders; one whose
+   addon gave no count is not known to */
+function startsWell(s) {
+  var counted = s.seeders != null && s.seeders >= 0,
+    torrent = counted || /:11470\/[0-9a-f]{32,64}\//i.test(s.url || '');
+  return !!s.cached || !torrent || (counted && s.seeders >= HEALTHY_SEEDERS);
+}
 function healthyBest(playable, language) {
-  /* a torrent (a seeder count, or the engine's address) starts well with enough seeders; one whose
-     addon gave no count is not known to */
-  var healthy = playable.filter(function (s) {
-    var counted = s.seeders != null && s.seeders >= 0,
-      torrent = counted || /:11470\/[0-9a-f]{32,64}\//i.test(s.url || '');
-    return s.cached || !torrent || (counted && s.seeders >= HEALTHY_SEEDERS);
-  });
+  var healthy = playable.filter(startsWell);
   if (!healthy.length) return null;
   var rank = function (s) {
     return language && language !== 'Auto' ? langRank(s, language) : 0;
@@ -235,16 +302,20 @@ function compatText(s) {
   if (s.unsupported && s.unsupported.length) return tx('notOnThisTv', s.unsupported.join(' · '));
   return s.compatLabels && s.compatLabels.length ? tx('compatibilityCheck', s.compatLabels.join(' · ')) : '';
 }
-/* The addon tabs over the list: All, then each addon with how many sources it has, in name order
-   so they do not move as answers arrive; offered when more than one addon has sources. */
-function addonChoices(pool) {
+/* The addon tabs over the list: All, then each addon with how many sources it has in the quality and
+   language chosen, in name order so they do not move as answers arrive; offered when more than one
+   addon has sources. */
+function addonChoices(pool, quality, langKey) {
   var counts = {},
     names = [];
   for (var n = 0; n < pool.length; n++) {
     if (pool[n].stored) continue;
     var k = pool[n].addon || '';
-    if (!counts[k]) names.push(k);
-    counts[k] = (counts[k] || 0) + 1;
+    if (counts[k] === undefined) {
+      names.push(k);
+      counts[k] = 0;
+    }
+    if (inQualityFilter(pool[n], quality || 'All') && inLangFilter(pool[n], langKey || 'All')) counts[k]++;
   }
   if (names.length < 2) return [];
   names.sort(function (a, b) {
@@ -297,7 +368,14 @@ function compactSourcePool(input, cap) {
     if (!old) {
       best[k] = s;
       unique.push(s);
-    } else if (sourceOrder(s, old) < 0) {
+      continue;
+    }
+    /* the same file from two addons: what either knows of its languages is kept */
+    if (!(s.langs || []).length) s.langs = old.langs;
+    else if (!(old.langs || []).length) old.langs = s.langs;
+    if (!(s.subLangs || []).length) s.subLangs = old.subLangs;
+    else if (!(old.subLangs || []).length) old.subLangs = s.subLangs;
+    if (sourceOrder(s, old) < 0) {
       for (var u = 0; u < unique.length; u++)
         if (unique[u] === old) {
           unique[u] = s;
@@ -360,6 +438,32 @@ function compactSourcePool(input, cap) {
     } else left.push(s);
   }
   rest = left;
+  /* A dub usually has few seeders, so the cut took it away before the language filter could find it:
+     a quarter of the list goes to the best sources in the language of the interface, and another to
+     those of the other languages still with few. */
+  function keepLanguages(each, wanted) {
+    var room = Math.min(cap, selected.length + Math.floor(cap / 4)),
+      have = {},
+      skipped = [];
+    function isFew(source) {
+      return (
+        languageKeys(source).filter(function (key) {
+          if (key === 'a:none' || key === 'a:multi' || (wanted && key.slice(2) !== wanted)) return false;
+          have[key] = (have[key] || 0) + 1;
+          return have[key] <= each;
+        }).length > 0
+      );
+    }
+    selected.forEach(isFew);
+    rest.forEach(function (source) {
+      if (selected.length >= room || !isFew(source)) return skipped.push(source);
+      selected.push(source);
+      kept[source.quality || 'Other'] = (kept[source.quality || 'Other'] || 0) + 1;
+    });
+    rest = skipped;
+  }
+  keepLanguages(Math.ceil(cap / 8), langBase(UI_LANG));
+  keepLanguages(Math.ceil(cap / 25));
   for (i = 0; i < rest.length && selected.length < cap; i++) {
     s = rest[i];
     selected.push(s);
@@ -408,21 +512,26 @@ var QUICK_FILTERS = [
       return /\bremux\b/i.test(streamText(s));
     }
   ],
-  [
-    'nocam',
-    'filterNoCam',
-    function (s) {
-      return !isCamCopy(s);
-    }
-  ]
+  ['nocam', 'filterNoCam', notCamCopy]
 ];
 function isCamCopy(s) {
   return /\b(hd)?cam(rip)?\b|\b(hd)?ts\b|\btelesync\b/i.test(streamText(s));
+}
+function notCamCopy(s) {
+  return !isCamCopy(s);
 }
 function quickFilterTest(key) {
   for (var i = 0; i < QUICK_FILTERS.length; i++)
     if ('f:' + QUICK_FILTERS[i][0] === key) return QUICK_FILTERS[i][2];
   return null;
+}
+/* a quality chip or a quick filter ('f:...'), and an addon's tab ('All' or none: every one) */
+function inQualityFilter(s, key) {
+  var quick = quickFilterTest(key);
+  return quick ? quick(s) : key === 'All' || s.quality === key;
+}
+function inAddonFilter(s, addon) {
+  return !addon || addon === 'All' || s.addon === addon;
 }
 /* the counts are of the sources the language and addon filters keep (langKey, addon: 'All' or none
    for every one) */
@@ -431,9 +540,7 @@ function qualityChips(pool, trimmed, langKey, addon) {
     out = [],
     order = ['All', '4K', '1440p', '1080p', '720p', 'SD', 'Other'];
   pool = pool.filter(function (s) {
-    return (
-      s.stored || (inLangFilter(s, langKey || 'All') && (!addon || addon === 'All' || s.addon === addon))
-    );
+    return s.stored || (inLangFilter(s, langKey || 'All') && inAddonFilter(s, addon));
   });
   for (var n = 0; n < pool.length; n++) {
     var q = pool[n].quality || 'Other';
@@ -462,28 +569,30 @@ function qualityChips(pool, trimmed, langKey, addon) {
   }
   return out;
 }
-/* The language filter: 'a:pt' for sources in Portuguese audio, 's:pt' for sources that only
-   carry Portuguese subtitles, with how many of each; offered when there is a choice. Audio
-   first, then subtitles; within each English, Portuguese, Spanish, the other languages, multi
-   audio, then sources with no language. */
-function languageChoices(pool) {
+/* The language filter: 'a:pt' for sources with Portuguese audio, 's:pt' for sources with Portuguese
+   subtitles, whatever their audio. Every language of the list is offered when there is a choice,
+   with how many sources it has in the quality and addon chosen. Audio first, then subtitles; within
+   each English, Portuguese, Spanish, the other languages, multi audio, then sources that do not say
+   their language. */
+var LANGUAGE_ORDER = ['en', 'pt', 'es', 'fr', 'it', 'de', 'ja', 'ko'];
+function languageChoices(pool, quality, addon) {
   var counts = {},
-    order = [];
-  function count(key) {
-    if (!counts[key]) order.push(key);
-    counts[key] = (counts[key] || 0) + 1;
-  }
+    order = [],
+    after = LANGUAGE_ORDER.concat(Object.keys(OTHER_LANGUAGES), ['multi', 'none']);
   for (var n = 0; n < pool.length; n++) {
-    var s = pool[n];
-    if (s.stored) continue;
-    var audio = langGroups(s);
-    for (var a = 0; a < audio.length; a++) count('a:' + audio[a]);
-    var subs = subtitleGroups(s);
-    for (var b = 0; b < subs.length; b++) count('s:' + subs[b]);
+    if (pool[n].stored) continue;
+    var keys = languageKeys(pool[n]),
+      shown = inQualityFilter(pool[n], quality || 'All') && inAddonFilter(pool[n], addon);
+    for (var k = 0; k < keys.length; k++) {
+      if (counts[keys[k]] === undefined) {
+        order.push(keys[k]);
+        counts[keys[k]] = 0;
+      }
+      if (shown) counts[keys[k]]++;
+    }
   }
-  var rank = ['en', 'pt', 'es', 'fr', 'it', 'de', 'ja', 'ko', 'zh', 'ru', 'hi', 'multi', 'none'];
   function place(key) {
-    return (key.charAt(0) === 's' ? 100 : 0) + rank.indexOf(key.slice(2));
+    return (key.charAt(0) === 's' ? 100 : 0) + after.indexOf(key.slice(2));
   }
   order.sort(function (x, y) {
     return place(x) - place(y);
@@ -502,17 +611,10 @@ function langFilterName(key) {
 function orderedSources(pool, quality, langKey, addon) {
   var pref = lsRaw('preferredSourceQuality', 'Auto'),
     langPref = fixedSourceLanguage();
-  /* a quick filter chip stands for 'All' qualities with its own test */
-  var quick = quickFilterTest(quality);
-  if (quick) quality = 'All';
   var flat = pool.filter(function (s) {
-    if (s.stored) return quality === 'All' || s.quality === quality;
-    if (quick && !quick(s)) return false;
-    return (
-      (quality === 'All' || s.quality === quality) &&
-      inLangFilter(s, langKey) &&
-      (!addon || addon === 'All' || s.addon === addon)
-    );
+    /* the last source does not say its language, so a language filter leaves it out */
+    if (s.stored) return langKey === 'All' && (quality === 'All' || !!quickFilterTest(quality));
+    return inQualityFilter(s, quality) && inLangFilter(s, langKey) && inAddonFilter(s, addon);
   });
   flat.sort(function (a, b) {
     if (!a.stored !== !b.stored) return a.stored ? -1 : 1;
@@ -535,6 +637,8 @@ function orderedSources(pool, quality, langKey, addon) {
     recommended: choices < 2 ? -1 : flat.indexOf(bestSource(flat, pref, preferredSourceLanguage()))
   };
 }
+window.__SC_LANGUAGE_CHOICES__ = languageChoices;
+window.__SC_ORDERED_SOURCES__ = orderedSources;
 /* a source's heading and its text, as the list shows them */
 function sourceHeading(s) {
   return s.stored ? tx('continuePlayback') : s.addon || 'Addon';

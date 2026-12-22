@@ -12,6 +12,7 @@ var cwMenu = {
     this.idx = 0;
     this.onBack = null;
     $('cwmItems').innerHTML = '';
+    $('cwmItems').style.maxHeight = '';
     this.els = [];
     this.acts = [];
     $('cwmTitle').textContent = title || '';
@@ -231,8 +232,16 @@ var cwMenu = {
     $('cwm').style.display = 'block';
     this.paint();
   },
+  /* a list longer than the panel (the languages of the sources) scrolls to the focused entry */
   paint: function () {
     setF(this.els, this.idx);
+    var host = $('cwmItems'),
+      el = this.els[this.idx];
+    if (!el) return;
+    host.style.maxHeight = $('cwm').clientHeight - host.offsetTop - $('cwmTitle').offsetTop + 'px';
+    if (el.offsetTop < host.scrollTop) host.scrollTop = el.offsetTop;
+    else if (el.offsetTop + el.offsetHeight > host.scrollTop + host.clientHeight)
+      host.scrollTop = el.offsetTop + el.offsetHeight - host.clientHeight;
   },
   close: function () {
     this.open = false;

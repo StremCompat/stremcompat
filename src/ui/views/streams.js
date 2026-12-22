@@ -253,14 +253,14 @@ var streamsUI = {
     }
     this.chipIdx = k;
     $('stBest').style.display = 'inline-block';
-    this.renderLangs(allItems);
     this.renderAddons(allItems);
+    this.renderLangs(allItems);
     this.paintChips();
   },
   /* one tab per addon under the quality chips, when more than one addon has sources */
   renderAddons: function (allItems) {
     var host = $('stAddons'),
-      tabs = addonChoices(allItems);
+      tabs = addonChoices(allItems, this.filter, this.langFilter);
     host.innerHTML = '';
     this.addons = [];
     this.addonEls = [];
@@ -277,12 +277,9 @@ var streamsUI = {
     if (!this.addons.length && this.zone === 'addons') this.zone = 'chips';
     host.style.display = this.addons.length ? 'block' : 'none';
   },
-  /* The language selector stays small in the corner: it appears only when the sources
-     come in two or more languages, and OK steps through them. */
-  /* The language filter: 'a:pt' for sources in Portuguese audio, 's:pt' for sources that only
-     carry Portuguese subtitles, with how many of each; shown when there is a choice. */
+  /* The language filter stays small in the corner, shown when there is a choice (languageChoices). */
   renderLangs: function (allItems) {
-    var choice = languageChoices(allItems);
+    var choice = languageChoices(allItems, this.filter, this.addonFilter);
     this.langCounts = choice.counts;
     this.langs = choice.keys;
     if (this.langs.indexOf(this.langFilter) < 0) this.langFilter = 'All';
@@ -330,7 +327,7 @@ var streamsUI = {
       if (on) cwMenu.idx = cwMenu.els.length;
       cwMenu.add(
         on ? ICON.check : '<svg viewBox="0 0 24 24"></svg>',
-        sourceLanguageLabel(key.slice(2)) + '  \u00b7  ' + self.langCounts[key],
+        sourceLanguageLabel(key.slice(2)) + (self.langCounts[key] ? '  \u00b7  ' + self.langCounts[key] : ''),
         function () {
           self.setLangFilter(key);
         }
@@ -341,6 +338,11 @@ var streamsUI = {
   setLangFilter: function (key) {
     cwMenu.close();
     this.langFilter = key;
+    /* a language with nothing in the quality and addon chosen shows what there is elsewhere */
+    if (key !== 'All' && !this.langCounts[key]) {
+      this.filter = 'All';
+      this.addonFilter = 'All';
+    }
     this.refilter();
   },
   refilter: function () {
@@ -394,7 +396,7 @@ var streamsUI = {
     this.rec = list.recommended;
     this.els = [];
     this.notesEl = null;
-    if (!this.items.length) host.innerHTML = '<div class="stmsg">' + tx('noSourcesQuality') + '</div>';
+    if (!this.items.length) host.innerHTML = '<div class="stmsg">' + tx('noSourcesFilter') + '</div>';
     var notes = [];
     if (this.left.length) notes.push(tx('addonsLeft', this.left.join(', ')));
     if (this.failed.length) notes.push(tx('addonsNoAnswer', this.failed.join(', ')));
@@ -435,7 +437,7 @@ var streamsUI = {
     a.className = 'a';
     a.textContent = sourceHeading(s);
     d.appendChild(a);
-    var tags = s.stored ? [] : sourceTags(s);
+    var tags = s.stored ? [] : sourceTags(s, this.langFilter);
     if (tags.length) {
       var tg = document.createElement('div');
       tg.className = 'tags';

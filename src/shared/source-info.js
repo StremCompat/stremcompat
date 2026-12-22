@@ -84,15 +84,17 @@ function streamCompatibility(s) {
   return { labels: labels, rank: rank };
 }
 /* ---- the audio and subtitle languages of a source, read once when the addon answers ----
-   Only the name says it, so the clues are weighed:
+   Some addons say it: a line of flags after a globe is the audio and one after a speech balloon
+   the subtitles (Meteor), and Comet's flags are the audio. For the others only the name says it,
+   so the clues are weighed:
    - words that name the audio ("Dublado", "Latino", "Castellano", "VFF", "iTA", "ENG") and words
      that name subtitles ("Legendado", "VOSTFR", "Sub ITA ENG", "Eng Subs", "MultiSub");
    - the flags Torrentio lists, which mix audio and subtitles: they are audio with "Multi Audio"
      or "Dual Audio", subtitles with "Multi Subs" alone, and when a release lists three or more
      with neither, only the first (or one a word names) is audio and the rest are subtitles,
      as in streaming rips that carry many subtitle tracks.
-   Codes are pt-BR, pt, es-419 (Latin American Spanish), es, en, fr, it, de, ja, ko, zh, ru,
-   hi, plus 'multi' for multi or dual audio (or many subtitles). */
+   Codes are ISO 639-1, with pt-BR and es-419 (Latin American Spanish) apart from pt and es,
+   plus 'multi' for multi or dual audio (or many subtitles). */
 var FLAG_LANG = {
   BR: 'pt-BR',
   PT: 'pt',
@@ -113,24 +115,64 @@ var FLAG_LANG = {
   KR: 'ko',
   CN: 'zh',
   TW: 'zh',
+  HK: 'zh',
   RU: 'ru',
-  IN: 'hi'
+  IN: 'hi',
+  PL: 'pl',
+  UA: 'uk',
+  TR: 'tr',
+  NL: 'nl',
+  CZ: 'cs',
+  SK: 'sk',
+  HU: 'hu',
+  RO: 'ro',
+  BG: 'bg',
+  GR: 'el',
+  SE: 'sv',
+  NO: 'no',
+  DK: 'da',
+  FI: 'fi',
+  HR: 'hr',
+  RS: 'sr',
+  SI: 'sl',
+  LT: 'lt',
+  LV: 'lv',
+  EE: 'et',
+  SA: 'ar',
+  AE: 'ar',
+  EG: 'ar',
+  IL: 'he',
+  IR: 'fa',
+  TH: 'th',
+  VN: 'vi',
+  ID: 'id',
+  MY: 'ms'
 };
 /* words that name the audio */
 var WORD_LANG = [
-  ['pt-BR', /\b(dublado|pt[ ._-]?br|brazilian)\b/],
-  ['pt', /\b(portugu[eê]se?|portugu[eê]s)\b/],
+  ['pt-BR', /\b(dublad[oa]s?|dublagem|pt[ .-]?br|brazilian|[aá]udio nacional)\b/],
+  ['pt', /\b(portugu[eê]se?|portugu[eê]s|(eng|ing)[ .+&-]+por|por[ .+&-]+(eng|ing))\b/],
   ['es-419', /\b(latino|latam)\b/],
-  ['es', /\b(castellano|spanish|espa[nñ]ol)\b/],
-  ['en', /\b(english|eng)\b/],
+  ['es', /\b(castellano|spanish|espa[nñ]ol|esp)\b/],
+  ['en', /\b(english|eng|ingl[eéê]s)\b/],
   ['fr', /\b(french|truefrench|vff|vf2?)\b/],
   ['it', /\b(ita|italian|italiano)\b/],
-  ['de', /\b(german|deutsch)\b/],
+  ['de', /\b(german|deutsch|ger)\b/],
   ['ja', /\b(japanese|jpn)\b/],
-  ['ko', /\b(korean)\b/],
+  ['ko', /\b(korean|kor)\b/],
+  ['zh', /\b(chinese|mandarin|cantonese)\b/],
   ['ru', /\b(russian|rus)\b/],
-  ['hi', /\b(hindi)\b/]
+  ['hi', /\b(hindi|hin)\b/],
+  ['pl', /\b(polish|pldub|pl[ .-]dub(bed|bing)?|lektor)\b/],
+  ['uk', /\b(ukrainian|ukr)\b/],
+  ['tr', /\b(turkish)\b/],
+  ['hu', /\b(hungarian|hun)\b/],
+  ['cs', /\b(czech|cz)\b/],
+  ['ar', /\b(arabic)\b/]
 ];
+/* "The Italian Job", "The French Dispatch": a title, not a language */
+var TITLE_WORD =
+  /\bthe[ .-](english|french|spanish|italian|german|japanese|korean|chinese|russian|polish|turkish|mandarin)\b/g;
 /* a language as subtitle lists write it: "SUB ITA ENG", "Sub (rus eng)", "Subs: spa, por" */
 var SUB_TOKEN = {
   en: 'en',
@@ -174,14 +216,35 @@ var SUB_TOKEN = {
   russian: 'ru',
   hi: 'hi',
   hin: 'hi',
-  hindi: 'hi'
+  hindi: 'hi',
+  pl: 'pl',
+  pol: 'pl',
+  polish: 'pl',
+  ukr: 'uk',
+  ukrainian: 'uk',
+  tr: 'tr',
+  tur: 'tr',
+  turkish: 'tr',
+  nl: 'nl',
+  dut: 'nl',
+  dutch: 'nl',
+  cz: 'cs',
+  cze: 'cs',
+  czech: 'cs',
+  hun: 'hu',
+  ara: 'ar',
+  arabic: 'ar'
 };
 /* the subtitle phrases of a name: their languages, and the name without them */
 function subtitlePhrases(low) {
   var subs = [];
   function add(code) {
     if (code && subs.indexOf(code) < 0) subs.push(code);
+    return ' ';
   }
+  low = low.replace(/\b(legendad[oa]s?|sub[ .-]?portugu[eê]s)\b/g, function () {
+    return add('pt-BR');
+  });
   /* "sub ita eng", "subs: spa, por", "subtitles (rus eng)" */
   var after = /\b(?:subs?|subtitles?|legendas?)\b[\s._:(\[-]*((?:[a-z]{2,10}(?:[\s._,+/&)\]-]+|$)){1,10})/g;
   low = low.replace(after, function (all, list) {
@@ -198,63 +261,113 @@ function subtitlePhrases(low) {
   /* "eng subs", "spa sub", "esub" */
   low = low.replace(/\b([a-z]{2,10})[ ._-]?subs?\b/g, function (all, word) {
     if (word === 'e') return all;
-    if (!SUB_TOKEN[word]) return all;
-    add(SUB_TOKEN[word]);
-    return ' ';
+    return SUB_TOKEN[word] ? add(SUB_TOKEN[word]) : all;
   });
   low = low.replace(/\be[ ._-]?subs?\b/g, function () {
-    add('en');
-    return ' ';
+    return add('en');
   });
-  if (/\b(legendad[oa])\b/.test(low)) add('pt-BR');
-  if (/\b(vostfr|vost)\b/.test(low)) add('fr');
-  return { subs: subs, rest: low.replace(/\b(legendad[oa]|vostfr|vost)\b/g, ' ') };
+  low = low.replace(/\b(vostfr|vost)\b/g, function () {
+    return add('fr');
+  });
+  /* Chinese releases: "中文字幕", "中字" */
+  if (/\u4E2D\u6587\u5B57\u5E55|\u4E2D\u5B57/.test(low)) add('zh');
+  return { subs: subs, rest: low };
+}
+function addLanguage(list, code) {
+  if (code && list.indexOf(code) < 0) list.push(code);
+}
+/* the languages of the flags in a text, each once */
+function flagLanguages(text) {
+  var out = [],
+    flag = /\uD83C([\uDDE6-\uDDFF])\uD83C([\uDDE6-\uDDFF])/g,
+    m;
+  while ((m = flag.exec(text)))
+    addLanguage(
+      out,
+      FLAG_LANG[String.fromCharCode(m[1].charCodeAt(0) - 0xdde6 + 65, m[2].charCodeAt(0) - 0xdde6 + 65)]
+    );
+  return out;
+}
+/* The flags an addon labels: a globe before them says audio, a speech balloon subtitles. Comet
+   puts the globe only on some of its lines (and a dancer for Latin American Spanish), but its flags
+   are always the audio. Other addons put their own name after the globe: no flag, no label. */
+var AUDIO_FLAGS = /^\s*(\uD83C[\uDF0D-\uDF10])\uFE0F?[\s\/|]*(?=\uD83C[\uDDE6-\uDDFF]|\uD83D\uDC83)/,
+  SUB_FLAGS = /^\s*\uD83D\uDCAC\uFE0F?\s*(?=\uD83C[\uDDE6-\uDDFF])/;
+function labelledFlags(s, text) {
+  var out = { audio: [], subs: [] },
+    comet = /\bcomet\b/i.test(s.name || ''),
+    lines = text.split('\n');
+  function addAll(list, line) {
+    flagLanguages(line).forEach(function (code) {
+      addLanguage(list, code);
+    });
+  }
+  for (var i = 0; i < lines.length; i++) {
+    if (SUB_FLAGS.test(lines[i])) addAll(out.subs, lines[i]);
+    else if (comet || AUDIO_FLAGS.test(lines[i])) {
+      addAll(out.audio, lines[i]);
+      if (/\uD83D\uDC83/.test(lines[i])) addLanguage(out.audio, 'es-419');
+    }
+  }
+  return out;
 }
 function streamLanguageInfo(s) {
   var t = streamText(s),
-    phrases = subtitlePhrases(t.toLowerCase()),
-    low = phrases.rest,
-    subs = phrases.subs,
-    audio = [],
-    flags = [],
-    flag = /\uD83C([\uDDE6-\uDDFF])\uD83C([\uDDE6-\uDDFF])/g,
-    m,
+    /* "Spanish_English": to a regular expression the underscore is a letter */
+    phrases = subtitlePhrases(t.toLowerCase().replace(/_/g, ' ')),
+    low = phrases.rest.replace(TITLE_WORD, ' '),
+    subs = phrases.subs.slice(),
+    named = [],
+    labelled = labelledFlags(s, t),
+    said = labelled.audio.length > 0,
+    flags = said || labelled.subs.length ? [] : flagLanguages(t),
     i;
-  function addTo(list, code) {
-    if (code && list.indexOf(code) < 0) list.push(code);
+  /* a Polish dub by the group "PT", which addons take for Portuguese */
+  var polishGroup = /\b(pldub|pl[ .-]dub)/.test(low) && /-PT\b/.test(t);
+  /* "LEG" in capitals: subtitled, in Brazilian releases */
+  if (/(^|[ ._\[(-])LEG(?=[ ._\])-]|$)/.test(t)) {
+    addLanguage(subs, 'pt-BR');
+    addLanguage(phrases.subs, 'pt-BR');
   }
-  while ((m = flag.exec(t))) {
-    var cc = String.fromCharCode(m[1].charCodeAt(0) - 0xdde6 + 65, m[2].charCodeAt(0) - 0xdde6 + 65);
-    addTo(flags, FLAG_LANG[cc]);
-  }
-  var named = [];
-  for (i = 0; i < WORD_LANG.length; i++) if (WORD_LANG[i][1].test(low)) addTo(named, WORD_LANG[i][0]);
+  for (i = 0; i < WORD_LANG.length; i++) if (WORD_LANG[i][1].test(low)) addLanguage(named, WORD_LANG[i][0]);
   var multiSubs = /\bmulti[ ._-]?subs?\b|\bmultisubs?\b/.test(low),
     multiAudio =
-      /\b(multi[ ._-]?audio|dual[ ._-]?audio|dual)\b/.test(low) || /\bmulti\b(?![ ._-]?subs?)/.test(low);
-  for (i = 0; i < named.length; i++) addTo(audio, named[i]);
-  if (multiAudio) for (i = 0; i < flags.length; i++) addTo(audio, flags[i]);
-  else if (multiSubs)
-    for (i = 0; i < flags.length; i++) addTo(audio.indexOf(flags[i]) >= 0 ? audio : subs, flags[i]);
-  else if (flags.length < 3) for (i = 0; i < flags.length; i++) addTo(audio, flags[i]);
-  else
-    for (i = 0; i < flags.length; i++) {
-      /* many flags, nothing about audio: the first (or one a word names) is the audio */
-      if (audio.indexOf(flags[i]) >= 0) continue;
-      addTo(!audio.length && i === 0 ? audio : subs, flags[i]);
-    }
+      /\b(multi[ ._-]?audio|dual[ ._-]?audio|dual)\b/.test(low) || /\bmulti\b(?![ ._-]?subs?)/.test(low),
+    audio = named.concat();
+  labelled.audio.forEach(function (code) {
+    addLanguage(audio, code);
+  });
+  labelled.subs.forEach(function (code) {
+    addLanguage(subs, code);
+  });
+  for (i = 0; i < flags.length; i++) {
+    if (multiAudio) addLanguage(audio, flags[i]);
+    else if (multiSubs) addLanguage(subs, flags[i]);
+    else if (flags.length < 3) addLanguage(audio, flags[i]);
+    /* many flags, nothing about audio: the first (or one a word names) is the audio */ else if (
+      audio.indexOf(flags[i]) < 0
+    )
+      addLanguage(!audio.length && i === 0 ? audio : subs, flags[i]);
+  }
   if (multiSubs && !subs.length) subs.push('multi');
-  /* a language whose subtitles a word names, which no word gives as audio, is not the audio */
+  /* A language whose subtitles a word names, which no word gives as audio, is not the audio; "PT-BR"
+     beside "Legendado" is that of the subtitles, unless "Dublado" is there too. Flags labelled as
+     audio beside labelled subtitles leave nothing to guess. */
   var subBases = phrases.subs.map(langBase),
-    namedBases = named.map(langBase);
+    dubbed = /\bdubla(d[oa]s?|gem)\b/.test(low),
+    namedBases = named.map(langBase).filter(function (base) {
+      return base !== 'pt' || dubbed;
+    }),
+    certain = multiAudio || (said && labelled.subs.length > 0);
   for (i = audio.length - 1; i >= 0; i--) {
     var base = langBase(audio[i]);
-    if (subBases.indexOf(base) >= 0 && namedBases.indexOf(base) < 0 && !multiAudio) {
-      addTo(subs, audio[i]);
+    if (polishGroup && base === 'pt' && !dubbed) audio.splice(i, 1);
+    else if (!certain && subBases.indexOf(base) >= 0 && namedBases.indexOf(base) < 0) {
+      addLanguage(subs, audio[i]);
       audio.splice(i, 1);
     }
   }
-  if (multiAudio) addTo(audio, 'multi');
+  if (multiAudio) addLanguage(audio, 'multi');
   /* "dublado" or a Brazilian flag says more than a plain "portuguese" */
   [audio, subs].forEach(function (list) {
     if (list.indexOf('pt-BR') >= 0 && list.indexOf('pt') >= 0) list.splice(list.indexOf('pt'), 1);

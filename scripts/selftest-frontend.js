@@ -511,19 +511,49 @@ var languageInfo = firstRun.context.__SC_LANGUAGE_INFO__;
   ["Show.S01E01.1080p\nMulti Audio / \ud83c\uddec\ud83c\udde7 / \ud83c\uddee\ud83c\uddf9", "en,it,multi", ""],
   ["Filme.2023.1080p.WEB-DL.DUAL.5.1 Dublado", "pt-BR,multi", ""],
   ["Anime 1080p Multi-Subs Dual Audio / \ud83c\uddef\ud83c\uddf5 / \ud83c\uddfa\ud83c\uddf8", "ja,en,multi", "multi"],
-  ["The Simpsons S19E05 1080p DSNP WEB-DL DD 5 1\n\ud83c\uddec\ud83c\udde7 / \ud83c\uddef\ud83c\uddf5 / \ud83c\uddee\ud83c\uddf9 / \ud83c\uddf5\ud83c\uddf9 / \ud83c\uddea\ud83c\uddf8 / \ud83c\uddf0\ud83c\uddf7 / \ud83c\udde8\ud83c\uddf3 / \ud83c\uddeb\ud83c\uddf7 / \ud83c\udde9\ud83c\uddea / \ud83c\uddf3\ud83c\uddf1", "en", "ja,it,pt,es,ko,zh,fr,de"],
+  ["The Simpsons S19E05 1080p DSNP WEB-DL DD 5 1\n\ud83c\uddec\ud83c\udde7 / \ud83c\uddef\ud83c\uddf5 / \ud83c\uddee\ud83c\uddf9 / \ud83c\uddf5\ud83c\uddf9 / \ud83c\uddea\ud83c\uddf8 / \ud83c\uddf0\ud83c\uddf7 / \ud83c\udde8\ud83c\uddf3 / \ud83c\uddeb\ud83c\uddf7 / \ud83c\udde9\ud83c\uddea / \ud83c\uddf3\ud83c\uddf1", "en", "ja,it,pt,es,ko,zh,fr,de,nl"],
   ["I Simpson - Stagione 1-34 [720p x264 ITA E-AC3/AAC ENG E-AC3 SUB ITA ENG] MIRCrew", "en,it", "it,en"],
   ["I Simpson Stagioni 1 - 36 [1080p H264 Eng EAC3 Multisub]", "en", "multi"],
-  ["Simpsons DVO (2x2) + Dub (Ukr) + Sub (rus eng)", "", "ru,en"],
+  ["Simpsons DVO (2x2) + Dub (Ukr) + Sub (rus eng)", "uk", "ru,en"],
   ["Serie.S01E01.1080p.WEB-DL.Legendado / \ud83c\uddf5\ud83c\uddf9", "", "pt-BR"],
   ["Film.2019.VOSTFR.1080p", "", "fr"],
   ["Film.2019.1080p.WEB.ESub", "", "en"],
   ["The.Movie.2023.2160p.WEB-DL.DDP5.1.HEVC", "", ""],
-  ["Lost.Italy.Germany.1080p", "", ""]
+  ["Lost.Italy.Germany.1080p", "", ""],
+  /* flags an addon labels: globe for the audio, speech balloon for the subtitles (Meteor), and Comet's */
+  ["Film.2160p.mkv\n\ud83c\udf10 \ud83c\uddf7\ud83c\uddfa \ud83c\uddfa\ud83c\udde6 \ud83c\uddec\ud83c\udde7\n\ud83d\udcac \ud83c\uddfa\ud83c\udde6 \ud83c\uddec\ud83c\udde7 \ud83c\udde7\ud83c\uddf7", "ru,uk,en", "uk,en,pt-BR"],
+  ["Film.1080p.mkv\n\ud83c\udf10 \ud83c\uddec\ud83c\udde7\n\ud83d\udcac \ud83c\uddec\ud83c\udde7", "en", "en"],
+  ["Film.1080p.mkv\n\ud83c\udf0e/\ud83c\uddec\ud83c\udde7/\ud83c\uddea\ud83c\uddf8/\ud83c\uddf5\ud83c\uddf9", "en,es,pt", "", "[TORRENT] Comet 1080p"],
+  ["Film.1080p.mkv\n\ud83c\udf0e/\ud83c\uddec\ud83c\udde7/\ud83d\udc83\ud83c\udffb", "en,es-419", "", "[TORRENT] Comet 1080p"],
+  ["Pelicula [Castellano-Ingles+Subs]\n\ud83c\uddea\ud83c\uddf8\n1 GB \ud83c\udf10 Peerflix", "es,en", ""],
+  ["Serie [HDTV][Spanish_English].avi", "es,en", ""],
+  ["Serie HDTV S01e01 legendado PT-br\n\ud83c\uddf5\ud83c\uddf9", "", "pt-BR"],
+  ["Serie.S01E01.SUBPortugu\u00eas.HDTV.PT-BR", "", "pt-BR"],
+  ["Filme 1080p Dublado e Legendado PT-BR", "pt-BR", "pt-BR"],
+  ["Filme.720p.LEG.mp4\n\ud83c\uddf5\ud83c\uddf9", "", "pt-BR"],
+  ["Film.2024.PLDUB.720p.XviD-PT.avi\n\ud83c\udf0e/\ud83c\uddf5\ud83c\uddf9/\ud83c\uddf5\ud83c\uddf1", "pl", "", "[TORRENT] Comet 720p"],
+  ["The.Italian.Job.2003.1080p", "", ""],
+  ["\u6743\u529b[\u4e2d\u6587\u5b57\u5e55][1080P]", "", "zh"]
 ].forEach(function (sample) {
-  var info = languageInfo({ name: 'Torrentio', title: sample[0] });
+  var info = languageInfo({ name: sample[3] || 'Torrentio', title: sample[0] });
   assert.strictEqual(info.audio.join(',') + ' | ' + info.subs.join(','), sample[1] + ' | ' + sample[2], 'audio and subtitles misread for: ' + sample[0]);
 });
+/* a dub with few seeders survives the cut of a long list, and the same file from another addon gives
+   the languages one of them does not say */
+var longList = [];
+for (var many = 0; many < 600; many++) longList.push({ addon: 'A', url: 'http://x/' + many, quality: '1080p', seeders: 1000 - many, langs: many > 590 ? ['pt-BR'] : ['en'], subLangs: [] });
+var cutList = firstRun.context.__SC_COMPACT_SOURCES__(longList, 400).items;
+assert.deepStrictEqual([cutList.length, cutList.filter(function (s) { return s.langs[0] === 'pt-BR'; }).length], [400, 9], 'the cut of a long list left out the dubs');
+var sameFile = firstRun.context.__SC_COMPACT_SOURCES__([{ addon: 'A', url: 'http://x/1', quality: '1080p', seeders: 9, langs: [], subLangs: [] }, { addon: 'B', url: 'http://x/1', quality: '1080p', seeders: 1, langs: ['pt'], subLangs: ['en'] }], 400).items;
+assert.strictEqual(sameFile.length + ':' + sameFile[0].langs.join() + ':' + sameFile[0].subLangs.join(), '1:pt:en', 'the languages another addon gave to the same file were lost');
+assert.strictEqual(firstRun.context.__SC_BEST_SOURCE__([{ title: 'Film 1080p HDCAM', quality: '1080p', seeders: 90, langs: [] }, { title: 'Film 1080p WEB-DL', quality: '1080p', seeders: 20, langs: [], compatRank: 0, compatLabels: ['E-AC-3'] }], 'Auto', 'Auto').title, 'Film 1080p WEB-DL', 'a camera copy was taken over a release that only has a warning');
+assert.strictEqual(firstRun.context.__SC_SOURCE_TAGS__({ title: '', quality: '1080p', langs: ['en', 'fr', 'pt-BR'] }, 'a:pt')[1].t, 'PT-BR \u00b7 EN +1', 'the language filtered by was left out of the badge');
+/* the counts of the filter are of what the list shows, and the last source has no language */
+var filterPool = [{ stored: {}, quality: 'Recent' }, { addon: 'A', quality: '4K', langs: ['pt-BR'], subLangs: ['en'] }, { addon: 'B', quality: '1080p', langs: ['pt'], subLangs: [] }, { addon: 'B', quality: '1080p', langs: ['pl'], subLangs: ['pt'] }];
+var filterChoice = firstRun.context.__SC_LANGUAGE_CHOICES__(filterPool, '1080p', 'B');
+assert.strictEqual(filterChoice.keys.join(), 'All,a:pt,a:pl,s:en,s:pt', 'the languages of the filter are out of order');
+assert.strictEqual(filterChoice.keys.slice(1).map(function (key) { return filterChoice.counts[key]; }).join(), '1,1,0,1', 'the language counts are not those of the list shown');
+assert.strictEqual(firstRun.context.__SC_ORDERED_SOURCES__(filterPool, 'All', 'a:pt', 'All').items.length + '|' + firstRun.context.__SC_ORDERED_SOURCES__(filterPool, 'All', 'All', 'All').items.length, '2|4', 'the last source stayed under a language filter');
 var subTags = firstRun.context.__SC_SOURCE_TAGS__({ name: 'Torrentio', title: '1080p', quality: '1080p', langs: [], subLangs: ['en', 'pt-BR', 'es', 'multi'] });
 assert.strictEqual(subTags[1].c + ':' + subTags[1].t, 'sublang:SUBS EN · PT-BR +1', 'Multi Subs flags were not tagged as subtitles');
 var heroHtml = firstRun.context.__SC_HERO_META__({ runtime: '109 min', year: '2026', imdbRating: '7.8' });

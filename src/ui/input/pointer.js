@@ -120,6 +120,16 @@ function pointerUI(target, activate) {
       }
       return true;
     }
+    i = pointerIndex(target, streamsUI.addonEls);
+    if (i >= 0) {
+      streamsUI.zone = 'addons';
+      streamsUI.addonIdx = i;
+      if (activate) {
+        streamsUI.addonFilter = streamsUI.addons[i];
+        streamsUI.refilter();
+      } else streamsUI.paint();
+      return true;
+    }
     i = pointerIndex(target, streamsUI.els);
     if (i < 0) return false;
     streamsUI.zone = 'list';
