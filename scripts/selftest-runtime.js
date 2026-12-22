@@ -103,6 +103,64 @@ assert.deepStrictEqual(
   [{ a: 8, b: 1, c: '#ffff00' }, { a: 7, c: '#ff0000' }, null],
   'the ASS style of a line was not read'
 );
+/* signs at a point of the picture, pieces in italic, drawings, and the look of SRT and WebVTT */
+var signSheet =
+  '[Script Info]\nPlayResX: 1920\nPlayResY: 1080\n\n[V4+ Styles]\nFormat: Name, Fontsize, PrimaryColour, Bold, Italic, Alignment\nStyle: Default,60,&H00FFFFFF,0,0,2\n';
+var signCues = subtitleLib.parseCues(
+  signSheet +
+    '\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n' +
+    'Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,{\\an5\\pos(480,270)\\fs90}SHOP\n' +
+    'Dialogue: 0,0:00:02.00,0:00:03.00,Default,,0,0,0,,{\\p1}m 0 0 l 100 0 100 50{\\p0}\n' +
+    'Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,one {\\i1}word{\\i0} more\n'
+);
+assert.strictEqual(signCues.length, 2, 'an ASS drawing was shown as text');
+assert.deepStrictEqual(
+  [signCues[0].t, signCues[0].l.a, signCues[0].l.x, signCues[0].l.y, signCues[0].l.z],
+  ['SHOP', 5, 0.25, 0.25, 0.083],
+  'the point and the size of a sign were not read'
+);
+assert.deepStrictEqual(
+  signCues[1].r.map(function (piece) {
+    return piece.t + (piece.i ? '*' : '');
+  }),
+  ['one ', 'word*', ' more'],
+  'a word in italic was not told apart from its line'
+);
+var srtLook = subtitleLib.parseSrt(
+  '1\n00:00:01,000 --> 00:00:02,000\n{\\an8}<i>Above</i>\n\n2\n00:00:03,000 --> 00:00:04,000\nm 0 0 l 100 0 100 50 0 50\n'
+);
+assert.deepStrictEqual(
+  srtLook,
+  [{ s: 1, e: 2, t: 'Above', l: { a: 8, i: 1 } }],
+  'an SRT line lost its italic or its place, or a drawing was shown'
+);
+/* a track inside the file as ffprobe prints it: the bytes of a line, which may cut a letter in two */
+var cuesLib = require('../service/server/cues');
+var packetText = Buffer.from('0,0,Default,,0,0,0,,{\\an8}Ol\u00e1', 'utf8');
+var packetDump = '';
+for (var dumpAt = 0; dumpAt < packetText.length; dumpAt += 16)
+  packetDump +=
+    ('0000000' + dumpAt.toString(16)).slice(-8) +
+    ': ' +
+    packetText
+      .slice(dumpAt, dumpAt + 16)
+      .toString('hex')
+      .replace(/(.{4})/g, '$1 ')
+      .trim() +
+    '  ................\\n';
+assert.strictEqual(
+  cuesLib.dumpBytes(packetDump),
+  packetText.toString('utf8'),
+  'the bytes ffprobe prints were not read back'
+);
+assert.deepStrictEqual(
+  cuesLib.assPacketCues(
+    'packet|pts_time=61.500000|duration_time=2.000000|data=\\n' + packetDump,
+    cuesLib.assSheet(signSheet)
+  ),
+  [{ s: 61.5, e: 63.5, t: 'Ol\u00e1', l: { a: 8 } }],
+  'a line of an ASS track inside the file was not read'
+);
 
 var vttCues = subtitleLib.parseSrt('WEBVTT\n\n01:02.500 --> 01:04.000 align:start\n<i>Olá</i>');
 assert.strictEqual(

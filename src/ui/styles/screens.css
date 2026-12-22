@@ -96,20 +96,20 @@
 #tvTitle{font-size:50px;font-weight:800}
 #tvCats{position:absolute;top:96px;left:0;width:420px;bottom:0;overflow:hidden}
 .tvcat{height:66px;margin-bottom:8px;padding:0 22px;border-radius:12px;line-height:66px;font-size:25px;font-weight:600;color:rgba(255,255,255,.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
-.tvcat b{position:absolute;right:20px;top:0;font-size:19px;font-weight:600;color:rgba(255,255,255,.45)}
+.tvcat b{position:absolute;right:20px;top:0;font-size:21px;font-weight:600;color:rgba(255,255,255,.45)}
 .tvcat.act{color:#fff}
 .tvcat.on{background:rgba(255,255,255,.1);color:#fff}
 .tvcat.f{background:#fff;color:#0c0b11}
 .tvcat.f b{color:rgba(12,11,17,.55)}
 #tvList{position:absolute;top:96px;left:450px;right:0;bottom:0;overflow:hidden}
-.tvch{height:102px;margin-bottom:10px;padding:0 20px;border-radius:14px;background:rgba(255,255,255,.04);white-space:nowrap}
+.tvch{height:112px;margin-bottom:10px;padding:0 20px;border-radius:14px;background:rgba(255,255,255,.04);white-space:nowrap}
 .tvch.f{background:rgba(255,255,255,.16);box-shadow:inset 0 0 0 3px #fff}
 .tvlogo{display:inline-block;vertical-align:middle;width:120px;height:78px;margin:12px 22px 0 0;border-radius:10px;background:rgba(255,255,255,.08);text-align:center;line-height:78px;font-size:32px;font-weight:800;color:rgba(255,255,255,.5);overflow:hidden}
 .tvlogo img{max-width:110px;max-height:70px;vertical-align:middle}
-.tvtext{display:inline-block;vertical-align:middle;width:calc(100% - 150px);margin-top:10px;white-space:normal}
+.tvtext{display:inline-block;vertical-align:middle;width:calc(100% - 150px);margin-top:5px;white-space:normal}
 .tvname{font-size:26px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tvnow{margin-top:4px;font-size:20px;color:rgba(255,255,255,.75);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tvnext{margin-top:2px;font-size:17px;color:rgba(255,255,255,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tvnow{margin-top:4px;font-size:21px;color:rgba(255,255,255,.75);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tvnext{margin-top:2px;font-size:20px;color:rgba(255,255,255,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tvbar{width:260px;height:4px;margin-top:6px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden}
 .tvbar i{display:block;height:100%;background:#fff}
 .tvempty{padding:30px 6px;font-size:24px;color:rgba(255,255,255,.6)}
@@ -120,6 +120,12 @@
 .setcat.cur{color:#fff;background:rgba(255,255,255,.1)}
 .setcat.f{background:#fff;color:#12101a}
 #setPane{position:absolute;top:152px;left:390px;right:64px;bottom:0;overflow:hidden}
+/* the options of the subtitles' look, under a line drawn with them on something light and dark */
+#setPreview{display:none;position:absolute;top:152px;left:390px;right:64px;max-width:1156px;height:250px;border-radius:16px;overflow:hidden;background:#39434f;background:linear-gradient(to right,#141a24,#55687c 55%,#d8d2c4)}
+#setPreview div{position:absolute;left:0;right:0;text-align:center;line-height:1.35;white-space:nowrap}
+#setPreview span{display:inline-block}
+#setWrap.preview #setPreview{display:block}
+#setWrap.preview #setPane{top:422px}
 #setInner{transition:transform .18s cubic-bezier(.2,.8,.2,1)}
 #setAcct{padding:20px 26px;border-radius:16px;background:rgba(255,255,255,.06);margin-bottom:18px;max-width:1100px}
 #setAcct .em{font-size:32px;font-weight:700}
@@ -164,8 +170,9 @@
 #aStoreWrap{display:none;position:absolute;top:132px;left:0;right:0;bottom:0}
 #aChips .schip{margin:0 12px 0 0}
 #aChips .schip.on{box-shadow:inset 0 0 0 2px rgba(255,255,255,.6)}
-#aGridClip{position:absolute;top:76px;left:0;right:0;bottom:0;overflow:hidden}
-#aGrid{transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+/* room for the focus ring on the left and above */
+#aGridClip{position:absolute;top:72px;left:0;right:0;bottom:0;overflow:hidden}
+#aGrid{padding:4px 0 0 4px;transition:transform .18s cubic-bezier(.2,.8,.2,1)}
 .scard{display:inline-block;vertical-align:top;width:calc(33.333% - 24px);height:560px;margin:0 24px 24px 0;border-radius:16px;background:rgba(255,255,255,.05);overflow:hidden}
 .scard.f{box-shadow:0 0 0 4px #fff;background:rgba(255,255,255,.1)}
 .simg{height:190px;background:#1b1b1e;text-align:center;line-height:190px;overflow:hidden}
@@ -173,9 +180,9 @@
 .simg.cover img{width:100%;height:100%;max-width:none;max-height:none;object-fit:cover}
 .sbody{padding:18px 22px;position:relative;height:332px}
 .sname{font-size:26px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.smeta{margin-top:4px;font-size:17px;color:rgba(255,255,255,.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sdesc{margin-top:10px;font-size:18px;line-height:1.38;color:rgba(255,255,255,.78);display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden;max-height:174px}
-.sbtn{position:absolute;left:22px;bottom:18px;padding:10px 24px;border-radius:24px;font-size:19px;font-weight:700;background:rgba(255,255,255,.12)}
+.smeta{margin-top:4px;font-size:21px;color:rgba(255,255,255,.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sdesc{margin-top:10px;font-size:22px;line-height:1.38;color:rgba(255,255,255,.78);display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;max-height:183px}
+.sbtn{position:absolute;left:22px;bottom:18px;padding:10px 24px;border-radius:24px;font-size:22px;font-weight:700;background:rgba(255,255,255,.12)}
 .scard.f .sbtn{background:#fff;color:#0c0b11}
 #qrPanel{display:none;position:fixed;left:0;right:0;top:0;bottom:0;background:rgba(6,6,7,.92);z-index:97;text-align:center}
 #qrCard{display:inline-block;margin-top:14vh;padding:40px 54px;background:#151517;border:1px solid rgba(255,255,255,.1);border-radius:22px;max-width:760px}

@@ -6,6 +6,8 @@
 /* What the data code tells the screens when something changed. The native interface asks the
    server again instead, so these stand in for the web screens. */
 function invalidateBoards() {}
+/* the TV's own player can draw a subtitle track of the file (platform's ui.js in the web interface) */
+var TV_DRAWS_SUBTITLES = true;
 var search = {};
 /* what the web interface would show as a toast, kept for the native one to show */
 var lastMessage = '';
@@ -460,8 +462,8 @@ var UI_TEXT = {
     lookLightHint: 'No effects and smaller images. Best for webOS 3 and TVs with little memory.',
     setupSkip: 'Skip',
     setupHint: 'You can change this later in Settings.',
-    uiModeLabel: 'How the app is used',
-    uiLookLabel: 'Look',
+    uiModeLabel: 'Options shown',
+    uiLookLabel: 'Effects and images',
     lookStandard: 'Standard',
     lookStandardHint: 'Recommended for most TVs. The look of earlier versions.',
     providerNuvio: 'Nuvio',
@@ -620,6 +622,7 @@ var UI_TEXT = {
       "Can't reach Stremio. Check the TV's internet connection. If other apps work, turn off IPv6 in the TV's network settings. ({0})",
     noConnectionShort: 'No connection to Stremio',
     evNoNetwork: 'Stremio could not be reached',
+    evAppEnded: 'The app ended without being closed',
     lastSource: 'Last source',
     continuePlayback: 'Continue playback',
     sameSource: 'The same source used previously',
@@ -647,7 +650,7 @@ var UI_TEXT = {
       'The torrent engine is not available on this TV. Debrid and direct sources still work.',
     diagEngineReady: 'Ready, starts with the first torrent',
     torrentsNoRoom: 'Not enough free space on the TV for torrents. Debrid and direct sources still work.',
-    assStyle: 'ASS subtitle styling (position, italic, colour)',
+    assStyle: 'Keep the position, italics and colours of the file',
     diagOnUsb: 'on the USB drive',
     diagCache: 'cache {0} of {1} MB',
     clearTorrentCache: 'Clear torrent cache',
@@ -693,6 +696,11 @@ var UI_TEXT = {
     subsTag: 'SUBS',
     automatic: 'Automatic',
     subtitlesGroup: 'Subtitles',
+    subtitleLookGroup: 'Subtitle style',
+    torrentsGroup: 'Torrents',
+    subtitlePreview: 'Subtitle example',
+    optionsAll: 'All',
+    optionsEssential: 'Only the essential ones',
     subtitleSize: 'Subtitle size',
     defaultLanguage: 'Default language',
     backupLanguage: 'Backup language',
@@ -887,6 +895,7 @@ var UI_TEXT = {
       subtitlesReady: 'Subtitles ready',
       subtitleFailed: 'Subtitle extraction failed',
       nativeSubs: 'Native subtitles on',
+      tvDrawsSubs: 'Read by the TV: this file is too heavy to extract from',
       noNative: 'No native track — extracting…',
       preparingSubs: 'Preparing subtitles…',
       loadingSubtitle: 'Loading subtitles…',
@@ -1106,8 +1115,8 @@ var UI_TEXT = {
     lookLightHint: 'Sem efeitos e com imagens menores. Melhor para webOS 3 e TVs com pouca memória.',
     setupSkip: 'Pular',
     setupHint: 'Dá para mudar depois em Configurações.',
-    uiModeLabel: 'Modo de uso',
-    uiLookLabel: 'Visual',
+    uiModeLabel: 'Opções mostradas',
+    uiLookLabel: 'Efeitos e imagens',
     lookStandard: 'Padrão',
     lookStandardHint: 'Recomendado para a maioria das TVs. O visual das versões anteriores.',
     providerNuvio: 'Nuvio',
@@ -1266,6 +1275,7 @@ var UI_TEXT = {
       'Não foi possível conectar ao Stremio. Verifique a internet da TV. Se outros apps funcionam, desative o IPv6 nas configurações de rede da TV. ({0})',
     noConnectionShort: 'Sem conexão com o Stremio',
     evNoNetwork: 'O Stremio não pôde ser alcançado',
+    evAppEnded: 'O app encerrou sem ser fechado',
     lastSource: 'Última fonte',
     continuePlayback: 'Continuar reprodução',
     sameSource: 'A mesma fonte usada anteriormente',
@@ -1294,7 +1304,7 @@ var UI_TEXT = {
     diagEngineReady: 'Pronto, inicia com o primeiro torrent',
     torrentsNoRoom:
       'Não há espaço livre suficiente na TV para torrents. Fontes debrid e diretas continuam funcionando.',
-    assStyle: 'Estilo das legendas ASS (posição, itálico, cor)',
+    assStyle: 'Manter posição, itálico e cores do arquivo',
     diagOnUsb: 'no pendrive',
     diagCache: 'cache {0} de {1} MB',
     clearTorrentCache: 'Limpar cache de torrents',
@@ -1340,6 +1350,11 @@ var UI_TEXT = {
     subsTag: 'LEG',
     automatic: 'Automática',
     subtitlesGroup: 'Legendas',
+    subtitleLookGroup: 'Estilo das legendas',
+    torrentsGroup: 'Torrents',
+    subtitlePreview: 'Exemplo de legenda',
+    optionsAll: 'Todas',
+    optionsEssential: 'Só as essenciais',
     subtitleSize: 'Tamanho da legenda',
     defaultLanguage: 'Idioma padrão',
     backupLanguage: 'Idioma de reserva',
@@ -1535,6 +1550,7 @@ var UI_TEXT = {
       subtitlesReady: 'Legendas prontas',
       subtitleFailed: 'Falha ao extrair legendas',
       nativeSubs: 'Legendas nativas ativadas',
+      tvDrawsSubs: 'Lida pela TV: arquivo pesado demais para extrair',
       noNative: 'Faixa nativa indisponível — extraindo…',
       preparingSubs: 'Preparando legendas…',
       loadingSubtitle: 'Carregando legenda…',
@@ -5091,7 +5107,8 @@ function diagEventLine(e) {
       streamref_failed: 'evPrepareFailed',
       play_rejected: 'evPlayRejected',
       addon_unavailable: 'evAddonDown',
-      network_unreachable: 'evNoNetwork'
+      network_unreachable: 'evNoNetwork',
+      app_ended: 'evAppEnded'
     }[e.kind];
   return hh + ':' + mm + '  ·  ' + tx(key || e.kind) + (e.detail ? ' (' + e.detail + ')' : '');
 }
@@ -5180,6 +5197,34 @@ function settingsCategories() {
     { k: 'subsLang', lb: tx('defaultLanguage'), opts: langOpts, d: defaultMediaLanguage() },
     { k: 'subsLang2', lb: tx('backupLanguage'), opts: backupOpts, d: '' },
     {
+      k: 'forcedSubs',
+      lb: tx('forcedSubsSetting'),
+      opts: [
+        ['false', tx('disabled')],
+        ['true', tx('enabled')]
+      ],
+      d: 'false'
+    },
+    {
+      k: 'subsNoSdh',
+      lb: tx('subtitleNoSdh'),
+      opts: [
+        ['false', tx('disabled')],
+        ['true', tx('enabled')]
+      ],
+      d: 'false'
+    },
+    {
+      k: 'embSubsMode',
+      lb: tx('embeddedSubtitles'),
+      opts: [
+        ['server', tx('extractRecommended')],
+        ['native', tx('tvNative')]
+      ],
+      d: 'server'
+    },
+    { head: tx('subtitleLookGroup'), id: 'subtitleLook' },
+    {
       k: 'subtitleSize',
       lb: tx('subtitleSize'),
       opts: [
@@ -5266,40 +5311,13 @@ function settingsCategories() {
       d: '1'
     },
     {
-      k: 'subsNoSdh',
-      lb: tx('subtitleNoSdh'),
-      opts: [
-        ['false', tx('disabled')],
-        ['true', tx('enabled')]
-      ],
-      d: 'false'
-    },
-    {
       k: 'assStyle',
       lb: tx('assStyle'),
       opts: [
         ['false', tx('disabled')],
         ['true', tx('enabled')]
       ],
-      d: 'false'
-    },
-    {
-      k: 'forcedSubs',
-      lb: tx('forcedSubsSetting'),
-      opts: [
-        ['false', tx('disabled')],
-        ['true', tx('enabled')]
-      ],
-      d: 'false'
-    },
-    {
-      k: 'embSubsMode',
-      lb: tx('embeddedSubtitles'),
-      opts: [
-        ['server', tx('extractRecommended')],
-        ['native', tx('tvNative')]
-      ],
-      d: 'server'
+      d: 'true'
     },
     { head: tx('audioGroup'), id: 'audio' },
     {
@@ -5326,8 +5344,8 @@ function settingsCategories() {
       k: 'uiMode',
       lb: tx('uiModeLabel'),
       opts: [
-        ['full', tx('modeFull')],
-        ['simple', tx('modeSimple')]
+        ['full', tx('optionsAll')],
+        ['simple', tx('optionsEssential')]
       ],
       d: 'full'
     },
@@ -5427,6 +5445,7 @@ function settingsCategories() {
     { k: '__clearSearches', lb: tx('clearSearches'), action: true },
     { k: '__clearCw', lb: tx('clearCw'), action: true },
     { k: '__showNew', lb: tx('showHiddenNewEpisodes'), action: true },
+    { head: tx('torrentsGroup'), id: 'torrents' },
     {
       k: 'torrentsOnUsb',
       lb: tx('torrentsOnUsb'),
@@ -5454,6 +5473,15 @@ function settingsCategories() {
     defs = defs.filter(function (d) {
       return d.k !== '__profile';
     });
+  /* the languages are for the automatic choice only */
+  if (lsRaw('enableDefaultAudioTrack', 'false') !== 'true')
+    defs = defs.filter(function (d) {
+      return !/^defaultAudioTrack2?$/.test(d.k || '');
+    });
+  if (!TV_DRAWS_SUBTITLES)
+    defs = defs.filter(function (d) {
+      return d.k !== 'embSubsMode';
+    });
   /* Simple keeps what most people change: languages, subtitle size, the look and the account */
   if (simpleMode()) {
     var essential =
@@ -5469,8 +5497,7 @@ function settingsCategories() {
   /* these depend on FFmpeg or on memory only the LG packages can spare */
   if (!HAS_MEDIA_TOOLS)
     for (var nf = defs.length - 1; nf >= 0; nf--)
-      if (/^(scrubPreview|embSubsMode|bgTrailer|torrentsOnUsb|__clearCache)$/.test(defs[nf].k || ''))
-        defs.splice(nf, 1);
+      if (/^(scrubPreview|bgTrailer|torrentsOnUsb|__clearCache)$/.test(defs[nf].k || '')) defs.splice(nf, 1);
   var cats = [];
   for (var i = 0; i < defs.length; i++) {
     var def = defs[i];

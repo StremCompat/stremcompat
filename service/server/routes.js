@@ -71,7 +71,8 @@ var LOGGED_FIELDS = [
   'awaySec',
   'tries',
   'reason',
-  'addon'
+  'addon',
+  'where'
 ];
 
 function megabytes(bytes) {
@@ -147,7 +148,7 @@ function clientLog(req, res, q) {
   entry.rssMiB = megabytes(memory.rss);
   entry.heapMiB = megabytes(memory.heapUsed);
   dbg('[clientlog] ' + JSON.stringify(entry));
-  recordEvent(entry.ev, [entry.addon, entry.quality].filter(Boolean).join(' '));
+  recordEvent(entry.ev, [entry.addon, entry.quality, entry.where].filter(Boolean).join(' '));
   sendText(res, 'ok');
 }
 

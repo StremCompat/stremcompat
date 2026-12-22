@@ -1,4 +1,10 @@
 // Remote key handling and the remote-debug hook.
+keepRunRecord(
+  function () {
+    return 'player';
+  },
+  function () {}
+);
 // ---- key handling ----
 document.addEventListener(
   'keydown',

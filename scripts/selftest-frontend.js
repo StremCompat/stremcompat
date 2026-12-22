@@ -792,4 +792,25 @@ run(emptyStorage(), 'scrLogin', { lgEmail: true, lgPass: true });
   assert.strictEqual(list.length, 0, 'an answer of another shape was shown as profiles');
   assert.strictEqual(odd.store.authKey, 'owner-key', 'an answer of another shape changed the account');
 })();
+// ---- the app that ended without being closed (shared/run-record.js) ----
+(function () {
+  function start(store, now, hidden) {
+    var told = [], listeners = {}, listen = function (name, fn) { listeners[name] = fn; };
+    var ctx = {
+      localStorage: { getItem: function (k) { return k in store ? store[k] : null; }, setItem: function (k, v) { store[k] = v; }, removeItem: function (k) { delete store[k]; } },
+      document: { hidden: !!hidden, addEventListener: listen }, window: { addEventListener: listen },
+      Date: { now: function () { return now; } }, setInterval: function () {}, told: told
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'shared', 'run-record.js'), 'utf8') + ';keepRunRecord(function(){return "home"},function(w){told.push(w)});', ctx);
+    return { told: told, fire: function (name, hide) { ctx.document.hidden = !!hide; listeners[name](); } };
+  }
+  var store = {};
+  assert.strictEqual(start(store, 1000).told.length, 0, 'the first start told of an end');
+  assert.deepStrictEqual(start(store, 9000).told, ['home'], 'an app that ended by itself was not told of');
+  start(store, 10000).fire('pagehide');
+  assert.strictEqual(start(store, 11000).told.length, 0, 'an app that was closed passed for one that ended by itself');
+  start(store, 12000).fire('visibilitychange', true);
+  assert.strictEqual(start(store, 13000).told.length, 0, 'an app ended in the background passed for one that ended in use');
+  assert.strictEqual(start(store, 900000).told.length, 0, 'an old record passed for an end just now');
+})();
 console.log('OK: Chromium 38 startup keeps English as the fallback, persists Brazilian Portuguese and reaches login or home.');

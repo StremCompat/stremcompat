@@ -34,3 +34,12 @@
     true
   );
 })();
+/* Diagnostics tells which screen the app ended on, and how little memory was left (server/routes.js) */
+keepRunRecord(
+  function () {
+    return SCR;
+  },
+  function (where) {
+    clientDiag('app_ended', { where: where });
+  }
+);

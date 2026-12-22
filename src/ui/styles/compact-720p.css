@@ -18,7 +18,7 @@
   #heroTitle.long{font-size:30px}
   #heroMeta{margin-top:10px;height:24px;line-height:24px;font-size:16px}
   #heroMeta span{margin-right:16px}
-  #heroMeta .imdb{margin-left:5px;padding:0 4px;font-size:12px;line-height:16px;vertical-align:1px}
+  #heroMeta .imdb{margin-left:5px;padding:0 4px;font-size:14px;line-height:18px;vertical-align:1px}
   #heroDesc{margin-top:7px;font-size:17px;line-height:1.4;max-height:48px}
   body.featured #hero{-webkit-transform:translateY(180px);transform:translateY(180px)}
   body.featured #heroLogo{width:373px;height:107px}
@@ -46,10 +46,10 @@
   .pbar{left:9px;right:9px;bottom:8px;height:4px;border-radius:2px}
   .cwlabel{bottom:0;padding:28px 10px 17px;font-size:17px}
   .cwlabel .sub{margin-top:1px;font-size:15px}
-  .epbadge{left:7px;top:7px;padding:3px 7px;font-size:14px}
-  .epdate{left:7px;bottom:18px;padding:3px 7px;font-size:13px}
-  .eprating{right:7px;bottom:18px;padding:3px 6px 3px 7px;font-size:13px}
-  .eprating b{margin-left:5px;padding:0 3px;font-size:10px;line-height:13px;vertical-align:1px}
+  .epbadge{left:7px;top:7px;padding:3px 7px;font-size:15px}
+  .epdate{left:7px;bottom:18px;padding:3px 7px;font-size:16px}
+  .eprating{right:7px;bottom:18px;padding:3px 6px 3px 7px;font-size:16px}
+  .eprating b{margin-left:5px;padding:0 3px;font-size:13px;line-height:16px;vertical-align:1px}
   .wbadge{top:8px;right:8px;width:31px;height:31px}
   .wbadge svg{width:19px;height:19px}
   #streams{top:70px;width:620px;padding:20px}
@@ -65,7 +65,7 @@
   .st .a{font-size:22px}
   .st .rec{margin-bottom:5px;font-size:15px}
   .st .compat{margin-top:4px;font-size:16px}
-  .st .tags{margin-top:5px}.tg{padding:2px 7px;margin:0 5px 4px 0;border-radius:4px;font-size:15px}.tg.fx{font-size:12px;line-height:18px}
+  .st .tags{margin-top:5px}.tg{padding:2px 7px;margin:0 5px 4px 0;border-radius:4px;font-size:15px}.tg.fx{font-size:14px;line-height:18px}
   .st .b{margin-top:5px;font-size:19px;line-height:1.3}
   .st.f .b{max-height:50px}
   #dWrap{top:36px;left:112px;right:40px}
@@ -73,7 +73,7 @@
   #dTitle{font-size:46px;max-height:100px}
   #dMeta{margin-top:11px;font-size:17px}
   #dMeta span{margin-right:16px}
-  #dMeta .imdb{margin-left:5px;padding:0 4px;font-size:12px;line-height:16px;vertical-align:1px}
+  #dMeta .imdb{margin-left:5px;padding:0 4px;font-size:14px;line-height:18px;vertical-align:1px}
   #dInfo{margin-top:8px;font-size:16px}#dInfo div{margin-bottom:3px}#dInfo .awards{font-size:15px}#dInfo .facts{font-size:15px}
   #dDesc{margin-top:8px;font-size:18px;line-height:1.4;max-height:152px}
   #dBtns{margin-top:16px}.btn{height:44px;margin-right:8px;border-radius:22px;font-size:18px}.btn svg{width:21px;height:21px}.btn .bl{margin-left:7px}.btn.main{padding:0 24px 0 18px}.btn.ico{width:44px}.btn.ico.f{padding:0 19px 0 13px}
@@ -105,7 +105,7 @@
   #discGrid .card.tunder{margin-bottom:50px}
   #simGrid .card.tunder{margin-bottom:52px}
   .card.folder{height:232px}
-  .card.folder .flabel{padding:24px 10px 8px;font-size:14px}
+  .card.folder .flabel{padding:24px 10px 8px;font-size:17px}
   .card.folder.f-poster{width:155px;height:232px}
   .card.folder.f-square{width:155px;height:155px}
   .card.folder.f-wide{width:276px;height:155px}
@@ -115,15 +115,15 @@
   #tvTitle{font-size:34px}
   #tvCats{top:64px;width:300px}
   .tvcat{height:46px;line-height:46px;margin-bottom:6px;font-size:17px;padding:0 15px}
-  .tvcat b{font-size:13px;right:13px}
+  .tvcat b{font-size:15px;right:13px}
   #tvList{top:64px;left:320px}
-  .tvch{height:72px;margin-bottom:7px;padding:0 14px}
+  .tvch{height:84px;margin-bottom:7px;padding:0 14px}
   .tvlogo{width:84px;height:54px;line-height:54px;margin:9px 15px 0 0;font-size:22px}
   .tvlogo img{max-width:78px;max-height:48px}
-  .tvtext{width:calc(100% - 104px);margin-top:7px}
+  .tvtext{width:calc(100% - 104px);margin-top:3px}
   .tvname{font-size:18px}
-  .tvnow{font-size:14px}
-  .tvnext{font-size:12px}
+  .tvnow{font-size:16px}
+  .tvnext{font-size:15px}
   .tvbar{width:180px;height:3px;margin-top:4px}
   #tvMsg{top:74px;left:320px;font-size:17px}
   #setTitle{top:34px;font-size:33px}
@@ -131,6 +131,8 @@
   .setcat{padding:9px 16px;margin-bottom:4px;border-radius:9px;font-size:18px}
   .setcat.out{margin-top:18px}
   #setPane{top:100px;left:258px;right:40px}
+  #setPreview{top:100px;left:258px;right:40px;max-width:769px;height:166px;border-radius:11px}
+  #setWrap.preview #setPane{top:280px}
   #discTitle{font-size:34px;margin-bottom:12px}
   #discFilters{height:47px}
   .frow{margin-right:8px}.fchip{padding:9px 38px 9px 18px;margin-right:7px;border-radius:9px;font-size:18px}.fchip:after{right:16px;border-left-width:5px;border-right-width:5px;border-top-width:6px}.fchip.open:after{border-top:0;border-bottom-width:6px}
@@ -187,15 +189,15 @@
   #aHelp{font-size:18px}
   #aBtns{top:5px}
   #aStoreWrap{top:88px}
-  #aGridClip{top:52px}
+  #aGridClip{top:48px}
   .scard{height:380px;margin:0 16px 16px 0;width:calc(33.333% - 16px)}
   .simg{height:126px;line-height:126px}
   .simg img{max-height:100px}
   .sbody{padding:12px 15px;height:226px}
   .sname{font-size:18px}
-  .smeta{font-size:12px}
-  .sdesc{font-size:13px;margin-top:7px;max-height:126px}
-  .sbtn{left:15px;bottom:12px;padding:7px 16px;font-size:13px}
+  .smeta{font-size:15px}
+  .sdesc{font-size:16px;margin-top:7px;max-height:133px}
+  .sbtn{left:15px;bottom:12px;padding:7px 16px;font-size:16px}
   #qrCode svg{width:220px;height:220px}
   #qrTitle{font-size:22px}
   #qrHint{font-size:15px}

@@ -55,7 +55,8 @@ function diagEventLine(e) {
       streamref_failed: 'evPrepareFailed',
       play_rejected: 'evPlayRejected',
       addon_unavailable: 'evAddonDown',
-      network_unreachable: 'evNoNetwork'
+      network_unreachable: 'evNoNetwork',
+      app_ended: 'evAppEnded'
     }[e.kind];
   return hh + ':' + mm + '  ·  ' + tx(key || e.kind) + (e.detail ? ' (' + e.detail + ')' : '');
 }
@@ -144,6 +145,34 @@ function settingsCategories() {
     { k: 'subsLang', lb: tx('defaultLanguage'), opts: langOpts, d: defaultMediaLanguage() },
     { k: 'subsLang2', lb: tx('backupLanguage'), opts: backupOpts, d: '' },
     {
+      k: 'forcedSubs',
+      lb: tx('forcedSubsSetting'),
+      opts: [
+        ['false', tx('disabled')],
+        ['true', tx('enabled')]
+      ],
+      d: 'false'
+    },
+    {
+      k: 'subsNoSdh',
+      lb: tx('subtitleNoSdh'),
+      opts: [
+        ['false', tx('disabled')],
+        ['true', tx('enabled')]
+      ],
+      d: 'false'
+    },
+    {
+      k: 'embSubsMode',
+      lb: tx('embeddedSubtitles'),
+      opts: [
+        ['server', tx('extractRecommended')],
+        ['native', tx('tvNative')]
+      ],
+      d: 'server'
+    },
+    { head: tx('subtitleLookGroup'), id: 'subtitleLook' },
+    {
       k: 'subtitleSize',
       lb: tx('subtitleSize'),
       opts: [
@@ -230,40 +259,13 @@ function settingsCategories() {
       d: '1'
     },
     {
-      k: 'subsNoSdh',
-      lb: tx('subtitleNoSdh'),
-      opts: [
-        ['false', tx('disabled')],
-        ['true', tx('enabled')]
-      ],
-      d: 'false'
-    },
-    {
       k: 'assStyle',
       lb: tx('assStyle'),
       opts: [
         ['false', tx('disabled')],
         ['true', tx('enabled')]
       ],
-      d: 'false'
-    },
-    {
-      k: 'forcedSubs',
-      lb: tx('forcedSubsSetting'),
-      opts: [
-        ['false', tx('disabled')],
-        ['true', tx('enabled')]
-      ],
-      d: 'false'
-    },
-    {
-      k: 'embSubsMode',
-      lb: tx('embeddedSubtitles'),
-      opts: [
-        ['server', tx('extractRecommended')],
-        ['native', tx('tvNative')]
-      ],
-      d: 'server'
+      d: 'true'
     },
     { head: tx('audioGroup'), id: 'audio' },
     {
@@ -290,8 +292,8 @@ function settingsCategories() {
       k: 'uiMode',
       lb: tx('uiModeLabel'),
       opts: [
-        ['full', tx('modeFull')],
-        ['simple', tx('modeSimple')]
+        ['full', tx('optionsAll')],
+        ['simple', tx('optionsEssential')]
       ],
       d: 'full'
     },
@@ -391,6 +393,7 @@ function settingsCategories() {
     { k: '__clearSearches', lb: tx('clearSearches'), action: true },
     { k: '__clearCw', lb: tx('clearCw'), action: true },
     { k: '__showNew', lb: tx('showHiddenNewEpisodes'), action: true },
+    { head: tx('torrentsGroup'), id: 'torrents' },
     {
       k: 'torrentsOnUsb',
       lb: tx('torrentsOnUsb'),
@@ -418,6 +421,15 @@ function settingsCategories() {
     defs = defs.filter(function (d) {
       return d.k !== '__profile';
     });
+  /* the languages are for the automatic choice only */
+  if (lsRaw('enableDefaultAudioTrack', 'false') !== 'true')
+    defs = defs.filter(function (d) {
+      return !/^defaultAudioTrack2?$/.test(d.k || '');
+    });
+  if (!TV_DRAWS_SUBTITLES)
+    defs = defs.filter(function (d) {
+      return d.k !== 'embSubsMode';
+    });
   /* Simple keeps what most people change: languages, subtitle size, the look and the account */
   if (simpleMode()) {
     var essential =
@@ -433,8 +445,7 @@ function settingsCategories() {
   /* these depend on FFmpeg or on memory only the LG packages can spare */
   if (!HAS_MEDIA_TOOLS)
     for (var nf = defs.length - 1; nf >= 0; nf--)
-      if (/^(scrubPreview|embSubsMode|bgTrailer|torrentsOnUsb|__clearCache)$/.test(defs[nf].k || ''))
-        defs.splice(nf, 1);
+      if (/^(scrubPreview|bgTrailer|torrentsOnUsb|__clearCache)$/.test(defs[nf].k || '')) defs.splice(nf, 1);
   var cats = [];
   for (var i = 0; i < defs.length; i++) {
     var def = defs[i];

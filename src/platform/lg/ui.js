@@ -64,3 +64,5 @@ function openYoutubeApp(videoId) {
     return false;
   }
 }
+/* the TV's own player can draw a subtitle track of the file, on request (player.js) */
+var TV_DRAWS_SUBTITLES = true;

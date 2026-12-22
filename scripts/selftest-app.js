@@ -609,6 +609,27 @@ async function main() {
       })[0];
     assert.strictEqual(step.chosen, '30', 'a Settings value was not kept');
     /* the phone's Settings: its own group, nothing that only means something on a TV, no Ask */
+    function keysOf(model) {
+      return [].concat.apply(
+        [],
+        model.groups.map(function (g) {
+          return g.items.map(function (i) {
+            return g.id + '/' + i.k;
+          });
+        })
+      );
+    }
+    assert.ok(
+      keysOf(set).indexOf('subtitleLook/subsShadow') >= 0 && keysOf(set).indexOf('torrents/__clearCache') >= 0,
+      'the look of subtitles or the torrents have no group of their own'
+    );
+    assert.ok(!/defaultAudioTrack/.test(keysOf(set).join()), 'audio languages show while nothing uses them');
+    var withAudio = (await request('/app/settings', { k: 'enableDefaultAudioTrack', v: 'true' })).json;
+    assert.ok(
+      keysOf(withAudio).indexOf('audio/defaultAudioTrack2') >= 0,
+      'the audio languages did not show with the automatic audio'
+    );
+    await request('/app/settings', { k: 'enableDefaultAudioTrack', v: 'false' });
     var phoneSet = (await request('/app/settings?for=phone')).json,
       phoneKeys = [].concat.apply(
         [],

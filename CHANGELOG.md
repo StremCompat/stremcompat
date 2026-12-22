@@ -4,6 +4,17 @@ What changed in each version, newest first. The full notes of each release are i
 
 ## Unreleased
 
+## 4.9.0
+
+- Subtitles: every line of the moment is drawn, not only the first (a sign hid what was said while it showed); ASS and SSA keep their places, points of the picture (`\pos`), sizes, italics, bold and colours, also for tracks inside the video, which FFprobe now reads line by line (FFmpeg's SRT lost them); italics and places of SRT and WebVTT; vector drawings no longer shown as text. "Keep the position, italics and colours of the file" is on by default.
+- LG: a subtitle inside a file too heavy to extract from (nothing for 15 s of playing, or an error) is drawn by the TV's own player, with a message.
+- Settings: the look of subtitles in a group of its own under a live example; torrents in a group of their own; the audio languages only with the automatic audio on; "Embedded subtitles" only on LG, where it does something; clearer names for the options shown and for effects and images; the phone no longer shows subtitle options it does not have.
+- Inter's extended Latin, Greek and Cyrillic letters, each read only when shown.
+- Larger small texts, at 720p above all: episode dates and ratings, channel guide, addon store, badges, locked profiles.
+- The wheel of the Magic Remote moves through lists and the player's menus. Pointing at the screen takes the focus from the side menu, which closes. The addon store scrolls by its real row height at 720p.
+- Diagnostics tells when the app ended without being closed, on which screen and how little memory there was.
+- CI also checks the ES5 of the interface, player and bootstrap, and runs the interface and the player on Chromium 38. The layout test follows the side menu of 4.8.2.
+
 ## 4.8.3
 
 - Every source the addons give is in the list, as on a phone or a PC: the list kept only 60 (30 on small TVs and on Samsung). Its rows are drawn 30 at a time as the focus goes down, so a long list costs a weak TV no more than before.

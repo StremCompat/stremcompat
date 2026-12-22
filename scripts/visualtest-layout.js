@@ -175,7 +175,7 @@ async function main() {
     assert.ok(nextBoardState.card && nextBoardState.card.top >= nextBoardState.clip.top && nextBoardState.card.bottom <= height, 'Next catalog card is clipped at ' + width + 'x' + height + '.');
     var boardShot = await protocol.call('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false });
     fs.writeFileSync(output.replace(/\.png$/i, '-board.png'), Buffer.from(boardShot.data, 'base64'));
-    await protocol.call('Runtime.evaluate', { expression: "(function(){function key(code){var e=document.createEvent('Event');e.initEvent('keydown',true,true);e.keyCode=code;document.dispatchEvent(e);}key(37);key(40);key(39);key(39);key(13);key(40);key(13);})()" });
+    await protocol.call('Runtime.evaluate', { expression: "(function(){function key(code){var e=document.createEvent('Event');e.initEvent('keydown',true,true);e.keyCode=code;document.dispatchEvent(e);}document.getElementById('chipDisc').click();key(39);key(39);key(13);key(40);key(13);})()" });
     for (var discoverWait = 0; discoverWait < 25; discoverWait++) {
       var discoverReady = await protocol.call('Runtime.evaluate', { expression: "document.querySelectorAll('#discGrid .card').length", returnByValue: true });
       if (discoverReady.result.value >= 10) break;
@@ -212,7 +212,7 @@ async function main() {
     await delay(60);
     var closedFilterEval = await protocol.call('Runtime.evaluate', { expression: "!document.querySelector('#discFilters .fmenu')", returnByValue: true });
     assert.strictEqual(closedFilterEval.result.value, true, 'Back did not close the Discover filter menu.');
-    await protocol.call('Runtime.evaluate', { expression: "(function(){function key(code){var e=document.createEvent('Event');e.initEvent('keydown',true,true);e.keyCode=code;document.dispatchEvent(e);}key(37);key(38);key(39);})()" });
+    await protocol.call('Runtime.evaluate', { expression: "(function(){function key(code){var e=document.createEvent('Event');e.initEvent('keydown',true,true);e.keyCode=code;document.dispatchEvent(e);}document.getElementById('chipHome').click();key(39);})()" });
     await delay(120);
     await protocol.call('Runtime.evaluate', { expression: "(function(){var e=document.createEvent('Event');e.initEvent('keydown',true,true);e.keyCode=461;document.dispatchEvent(e);})()" });
     await delay(120);
@@ -228,9 +228,17 @@ async function main() {
     assert.ok(sourcesState.compat.bottom > sourcesState.compat.top, 'Compatibility warning is not visible.');
     var sourcesShot = await protocol.call('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false });
     fs.writeFileSync(output.replace(/\.png$/i, '-sources.png'), Buffer.from(sourcesShot.data, 'base64'));
-    await protocol.call('Runtime.evaluate', { expression: "document.getElementById('streams').style.display='none';(function(){function key(code){var e=document.createEvent('Event');e.initEvent('keydown',true,true);e.keyCode=code;document.dispatchEvent(e);}key(37);key(40);key(40);key(40);key(40);key(40);key(40);key(39);})()" });
+    await protocol.call('Runtime.evaluate', { expression: "document.getElementById('streams').style.display='none';(function(){function key(code){var e=document.createEvent('Event');e.initEvent('keydown',true,true);e.keyCode=code;document.dispatchEvent(e);}document.getElementById('chipSet').click();})()" });
     await delay(150);
-    await protocol.call('Runtime.evaluate', { expression: "(function(){function key(code){var e=document.createEvent('Event');e.initEvent('keydown',true,true);e.keyCode=code;document.dispatchEvent(e);}for(var i=0;i<12;i++){var g=document.querySelector('#setCats .setcat.f');if(!g||g.textContent==='Interface')break;key(40);}key(39);})()" });
+    /* the look of subtitles, under a line drawn with it: inside its box at every size and position */
+    var lookEval = await protocol.call('Runtime.evaluate', { expression: "(function(){var bad=[],n=0,c=document.querySelectorAll('#setCats .setcat');for(var i=0;i<c.length;i++)if(c[i].textContent==='Subtitle style')c[i].click();var box=document.getElementById('setPreview'),line=box.getElementsByTagName('span')[0],b=box.getBoundingClientRect();['4','8','16','24'].forEach(function(place){for(var s=0;s<7;s++){localStorage.setItem('subsBottom',place);localStorage.setItem('subtitleSize',String(s));window.__SC_PAINT_SUBTITLE_PREVIEW__();n++;var l=line.getBoundingClientRect();if(l.top<b.top||l.bottom>b.bottom||l.left<b.left||l.right>b.right)bad.push([place,s,Math.round(l.top-b.top),Math.round(b.bottom-l.bottom),Math.round(l.left-b.left)]);}});localStorage.removeItem('subsBottom');localStorage.removeItem('subtitleSize');window.__SC_PAINT_SUBTITLE_PREVIEW__();var cut=[];for(var k=0;k<c.length;k++)if(c[k].scrollWidth>c[k].clientWidth)cut.push(c[k].textContent);return JSON.stringify({shown:getComputedStyle(box).display,checked:n,bad:bad,cats:document.getElementById('setCats').getBoundingClientRect().bottom,cut:cut,pane:document.getElementById('setPane').getBoundingClientRect().top>=b.bottom});})()", returnByValue: true });
+    var lookState = JSON.parse(lookEval.result.value);
+    assert.deepStrictEqual({ shown: lookState.shown, checked: lookState.checked, bad: lookState.bad, cut: lookState.cut, pane: lookState.pane }, { shown: 'block', checked: 28, bad: [], cut: [], pane: true }, 'The subtitle preview is not shown whole above its options.');
+    assert.ok(lookState.cats <= height, 'The groups of Settings go past the bottom of the screen.');
+    var lookShot = await protocol.call('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false });
+    fs.writeFileSync(output.replace(/\.png$/i, '-subtitle-look.png'), Buffer.from(lookShot.data, 'base64'));
+    await protocol.call('Runtime.evaluate', { expression: "document.querySelector('#setCats .setcat').click()" });
+    await protocol.call('Runtime.evaluate', { expression: "(function(){function key(code){var e=document.createEvent('Event');e.initEvent('keydown',true,true);e.keyCode=code;document.dispatchEvent(e);}var g=document.querySelectorAll('#setCats .setcat');for(var i=0;i<g.length;i++)if(g[i].textContent==='Interface')g[i].click();key(39);})()" });
     var settingsView = await protocol.call('Runtime.evaluate', { expression: "(function(){var labels=document.querySelectorAll('#setItems .set .lb'),values=document.querySelectorAll('#setItems .set .vl'),language=-1;for(var i=0;i<labels.length;i++)if(labels[i].textContent==='Interface language')language=i;return JSON.stringify({screen:document.getElementById('scrSet').className,groups:document.querySelectorAll('#setCats .setcat').length,languageRow:language,languageValue:language>=0?values[language].textContent:''});})()", returnByValue: true });
     var settingsState = JSON.parse(settingsView.result.value);
     assert.ok(/\bon\b/.test(settingsState.screen), 'Remote navigation did not open Settings.');
@@ -244,8 +252,8 @@ async function main() {
     var editingState = JSON.parse(editingView.result.value);
     assert.strictEqual(editingState.editing, true, 'Settings did not enter explicit edit mode after OK.');
     assert.ok(editingState.hint.indexOf('OK confirms') >= 0, 'Settings edit-mode guidance is missing.');
-    await protocol.call('Runtime.evaluate', { expression: "(function(){function key(code){var e=document.createEvent('Event');e.initEvent('keydown',true,true);e.keyCode=code;document.dispatchEvent(e);}key(13);key(37);key(37);key(38);key(39);})()" });
-    await delay(120);
+    await protocol.call('Runtime.evaluate', { expression: "(function(){function key(code){var e=document.createEvent('Event');e.initEvent('keydown',true,true);e.keyCode=code;document.dispatchEvent(e);}key(13);key(37);document.getElementById('chipAddons').click();key(39);})()" });
+    await delay(700);
     var addonsView = await protocol.call('Runtime.evaluate', { expression: "(function(){var h=document.getElementById('aHead').getBoundingClientRect(),c=document.getElementById('aClip').getBoundingClientRect(),s=document.getElementById('aSync').getBoundingClientRect();return JSON.stringify({screen:document.getElementById('scrAddons').className,headBottom:h.bottom,clipTop:c.top,syncBottom:s.bottom,watermark:getComputedStyle(document.getElementById('logobg')).opacity});})()", returnByValue: true });
     var addonsState = JSON.parse(addonsView.result.value);
     assert.ok(/\bon\b/.test(addonsState.screen), 'Remote navigation did not open Addons.');
@@ -261,7 +269,7 @@ async function main() {
     var addonsShot = await protocol.call('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false });
     fs.writeFileSync(output.replace(/\.png$/i, '-addons.png'), Buffer.from(addonsShot.data, 'base64'));
     /* Organize catalogs: the mock addon's catalogs listed, the panel inside the screen */
-    var rowsView = await protocol.call('Runtime.evaluate', { expression: "(function(){function key(code){var e=document.createEvent('Event');e.initEvent('keydown',true,true);e.keyCode=code;document.dispatchEvent(e);}key(37);key(40);key(39);var cats=document.querySelectorAll('#setCats .setcat');for(var c=0;c<cats.length;c++)if(cats[c].textContent==='Interface')cats[c].click();var rows=document.querySelectorAll('#setItems .set'),hit=null;for(var i=0;i<rows.length;i++)if(rows[i].textContent.indexOf('Organize catalogs')>=0)hit=rows[i];if(hit)hit.click();var box=document.getElementById('suBox').getBoundingClientRect(),n=document.querySelectorAll('#suOptions .suopt').length;return JSON.stringify({rows:n,bottom:box.bottom,right:box.right});})()", returnByValue: true });
+    var rowsView = await protocol.call('Runtime.evaluate', { expression: "(function(){function key(code){var e=document.createEvent('Event');e.initEvent('keydown',true,true);e.keyCode=code;document.dispatchEvent(e);}document.getElementById('chipSet').click();var cats=document.querySelectorAll('#setCats .setcat');for(var c=0;c<cats.length;c++)if(cats[c].textContent==='Interface')cats[c].click();var rows=document.querySelectorAll('#setItems .set'),hit=null;for(var i=0;i<rows.length;i++)if(rows[i].textContent.indexOf('Organize catalogs')>=0)hit=rows[i];if(hit)hit.click();var box=document.getElementById('suBox').getBoundingClientRect(),n=document.querySelectorAll('#suOptions .suopt').length;return JSON.stringify({rows:n,bottom:box.bottom,right:box.right});})()", returnByValue: true });
     var rowsState = JSON.parse(rowsView.result.value);
     assert.ok(rowsState.rows > 0, 'Organize catalogs lists no rows.');
     assert.ok(rowsState.bottom <= height && rowsState.right <= width, 'Organize catalogs panel is clipped.');
@@ -282,7 +290,7 @@ async function main() {
     var episodeList = [];
     for (var ei = 1; ei <= 8; ei++) episodeList.push({ id: 'visual-series:1:' + ei, season: 1, episode: ei, name: 'Episode ' + ei, overview: 'A lightweight episode summary used to verify the television layout.' });
     var seriesMeta = { id: 'visual-series', type: 'series', name: 'Visual Series', year: '2026', description: 'Series overview', genres: ['Drama'], videos: episodeList };
-    await protocol.call('Runtime.evaluate', { expression: "localStorage.setItem('beta_meta_series_visual-series',JSON.stringify({t:Date.now(),meta:" + JSON.stringify(seriesMeta) + "}))" });
+    await protocol.call('Runtime.evaluate', { expression: "localStorage.setItem('beta_meta_series_visual-series',JSON.stringify({t:Date.now(),l:'en-US:2',meta:" + JSON.stringify(seriesMeta) + "}))" });
     await protocol.call('Page.navigate', { url: 'http://127.0.0.1:' + appPort + '/beta#detail/series/visual-series' });
     await delay(500);
     /* the page opens on its first button: Down twice passes the seasons and reaches the episodes */

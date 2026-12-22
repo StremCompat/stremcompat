@@ -251,9 +251,8 @@ var addonStore = {
     var cards = $('aGrid').getElementsByClassName('scard');
     setF(cards, !off && this.zone === 'grid' ? this.idx : -1);
     /* the focused row in view */
-    var row = Math.floor(this.idx / 3),
-      card = cards[0],
-      y = card && row > 0 ? row * (card.offsetHeight + 24) : 0;
+    var first = cards[this.idx - (this.idx % 3)],
+      y = first ? first.offsetTop - cards[0].offsetTop : 0;
     $('aGrid').style.transform = 'translateY(-' + y + 'px)';
     $('aGrid').style.webkitTransform = 'translateY(-' + y + 'px)';
     if (this.more && !this.loading && this.idx >= this.items.length - 6) this.load(true);

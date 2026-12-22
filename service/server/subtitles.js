@@ -4,13 +4,15 @@ var crypto = require('crypto');
 var fs = require('fs');
 var path = require('path');
 var spawn = require('child_process').spawn;
+var StringDecoder = require('string_decoder').StringDecoder;
 var zlib = require('zlib');
-var { DIR, FFMPEG } = require('./config');
+var { DIR, FFMPEG, FFPROBE } = require('./config');
 var { remoteAddress } = require('./server-address');
 var { fetchUrl, sendJson } = require('./http-util');
 var { localProxy } = require('./proxy');
+var { assPacketCues, assSheet, dumpBytes, parseCues, parseSrt } = require('./cues');
 var { NICE, lowerPriority } = require('./priority');
-var { probeStreams } = require('./probe');
+var { knownStreams, probeStreams } = require('./probe');
 
 /* ISO 639 codes as tracks name their language */
 var LANGUAGE_NAMES = {};
@@ -55,129 +57,6 @@ var LANGUAGE_NAMES = {};
 
 function langName(code) {
   return LANGUAGE_NAMES[code] || (code ? code.toUpperCase() : 'Unknown');
-}
-
-/* ---------- from a subtitle file to cues ---------- */
-var TIMING = /(?:(\d+):)?(\d+):(\d+)[,.](\d+)\s*-->\s*(?:(\d+):)?(\d+):(\d+)[,.](\d+)/;
-
-function seconds(hours, minutes, secs, millis) {
-  return (Number(hours) || 0) * 3600 + Number(minutes) * 60 + Number(secs) + Number(millis) / 1000;
-}
-
-/* formatting tags and styling go: the player draws plain lines */
-function plainText(text) {
-  return text
-    .replace(/<[^>]+>/g, '')
-    .replace(/\{[^}]*\}/g, '')
-    .replace(/\s+$/, '');
-}
-
-/* SRT or WebVTT; WebVTT may leave out the hours. */
-function parseSrt(source) {
-  var cues = [];
-  source
-    .replace(/\r/g, '')
-    .split(/\n\n+/)
-    .forEach(function (block) {
-      var lines = block.split('\n');
-      var at = -1;
-      lines.some(function (line, i) {
-        if (line.indexOf('-->') < 0) return false;
-        at = i;
-        return true;
-      });
-      var time = at >= 0 && TIMING.exec(lines[at]);
-      if (!time) return;
-      var text = plainText(lines.slice(at + 1).join('\n'));
-      if (text)
-        cues.push({
-          s: seconds(time[1], time[2], time[3], time[4]),
-          e: seconds(time[5], time[6], time[7], time[8]),
-          t: text
-        });
-    });
-  return cues;
-}
-
-/* An ASS colour, &HBBGGRR or &HAABBGGRR, as #rrggbb; '' when it is not one. */
-function assColour(value) {
-  var m = /&H([0-9a-f]{2})?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(String(value || ''));
-  return m ? ('#' + m[4] + m[3] + m[2]).toLowerCase() : '';
-}
-
-/* The look a line keeps when the player is asked to show ASS styling (off by default): where it
-   sits (numpad 1 to 9, 2 is bottom centre), italic, bold and colour, from its style and the
-   overrides at the start of the line. Fonts, sizes and effects are left out: the TV's browser is
-   too slow for them. Absent fields mean "as the player draws any subtitle". */
-function assLook(style, overrides) {
-  var look = {};
-  var align = /\\an([1-9])/.exec(overrides),
-    italic = /\\i([01])/.exec(overrides),
-    bold = /\\b([01])/.exec(overrides),
-    colour = /\\1?c(&H[0-9a-f]+&?)/i.exec(overrides);
-  var a = align ? Number(align[1]) : style ? style.align : 2;
-  if (a && a !== 2) look.a = a;
-  if (italic ? italic[1] === '1' : style && style.italic) look.i = 1;
-  if (bold ? bold[1] === '1' : style && style.bold) look.b = 1;
-  var c = colour ? assColour(colour[1]) : style ? style.colour : '';
-  if (c && c !== '#ffffff') look.c = c;
-  return look;
-}
-
-/* ASS and SSA: "Dialogue: layer,0:00:01.50,0:00:03.00,style,name,0,0,0,,text" */
-function parseAss(source) {
-  var cues = [],
-    styles = {},
-    format = null;
-  source
-    .replace(/\r/g, '')
-    .split('\n')
-    .forEach(function (line) {
-      var f = /^Format:\s*(.*)$/.exec(line);
-      if (f && /Fontname/i.test(f[1]))
-        format = f[1].split(',').map(function (x) {
-          return x.trim().toLowerCase();
-        });
-      var st = /^Style:\s*(.*)$/.exec(line);
-      if (st && format) {
-        var parts = st[1].split(','),
-          field = function (name) {
-            var at = format.indexOf(name);
-            return at >= 0 ? String(parts[at] || '').trim() : '';
-          };
-        /* SSA numbers its positions differently; only the bottom and top rows are read from it */
-        var align = parseInt(field('alignment'), 10) || 2;
-        styles[field('name')] = {
-          align: align,
-          italic: field('italic') === '-1' || field('italic') === '1',
-          bold: field('bold') === '-1' || field('bold') === '1',
-          colour: assColour(field('primarycolour'))
-        };
-      }
-      var m =
-        /^Dialogue:\s*[^,]*,(\d+):(\d+):(\d+)\.(\d+),(\d+):(\d+):(\d+)\.(\d+),([^,]*),(?:[^,]*,){5}(.*)$/.exec(
-          line
-        );
-      if (!m) return;
-      var text = plainText(m[10].replace(/\\[Nn]/g, '\n').replace(/\\h/g, ' '));
-      /* hundredths of a second */
-      if (!text) return;
-      var cue = {
-        s: seconds(m[1], m[2], m[3], m[4] + '0'),
-        e: seconds(m[5], m[6], m[7], m[8] + '0'),
-        t: text
-      };
-      var look = assLook(styles[m[9].trim()], (/^(\{[^}]*\})+/.exec(m[10]) || [''])[0]);
-      if (Object.keys(look).length) cue.l = look;
-      cues.push(cue);
-    });
-  return cues.sort(function (a, b) {
-    return a.s - b.s;
-  });
-}
-
-function parseCues(text) {
-  return /^\s*\[Script Info\]|^Dialogue:/m.test(text) ? parseAss(text) : parseSrt(text);
 }
 
 /* The upper half of the Windows code pages older subtitles are written in. Windows-1252 (Portuguese,
@@ -341,6 +220,8 @@ function embTracks(u, res) {
    on these TVs, so that is what runs: the player polls for what is new, and a track read from
    the very start is kept on storage so a file only has to be read once. */
 var STORED_FOLDER = path.join(DIR, 'subcache');
+/* tracks kept before 4.9.0 (1) had lost their look: they are read again */
+var STORED_VERSION = 2;
 var STORED_MAX_FILES = 40;
 var STORED_MAX_BYTES = 24 * 1024 * 1024;
 var LEAD_IN_SECONDS = 5; /* a 4K file reads hardly faster than it plays: a longer lead takes minutes to make up */
@@ -449,59 +330,130 @@ function endRun(job, to) {
     var inOrder = job.cues.slice().sort(function (a, b) {
       return a.s - b.s;
     });
-    fs.writeFileSync(storedPath(job.key), JSON.stringify({ v: 1, cues: inOrder }));
+    fs.writeFileSync(storedPath(job.key), JSON.stringify({ v: STORED_VERSION, cues: inOrder }));
     trimStored();
   } catch (e) {}
 }
 
-function addCues(job, text) {
-  parseSrt(text).forEach(function (cue) {
-    /* how far the read has come, also over lines it already has */
-    job.frontier = Math.max(job.frontier, cue.e);
-    var seenKey = cue.s + '|' + cue.t;
+function addCues(job, cues) {
+  cues.forEach(function (cue) {
+    /* How far the read has come, also over lines it already has: lines come in the order they
+       start, so a long one (a sign, a watermark over the whole episode) says nothing of its end. */
+    job.frontier = Math.max(job.frontier, cue.s);
+    var seenKey = cue.s + '|' + cue.t + (cue.l && cue.l.x != null ? '|' + cue.l.x + ',' + cue.l.y : '');
     if (job.seen[seenKey]) return;
     job.seen[seenKey] = true;
     job.cues.push(cue);
   });
 }
 
+/* the tracks are named in the file's header: neither program need read on to work them out, which
+   took about 2 s of each start on an LG UM7100 */
+var QUICK = ['-probesize', '200000', '-analyzeduration', '0'];
+
+/* The two ways a track is read. Any text track goes through FFmpeg, which writes it as SRT. Of an ASS
+   track that keeps the colour, the italics and the side of the screen, but not where in the picture
+   each sign goes, so FFprobe prints its lines as they are in the file (job.sheet, the styles, comes
+   first). mark: what ends a piece that can be read. */
+var AS_SRT = {
+  program: FFMPEG,
+  mark: '\n\n',
+  options: function (job, startAt) {
+    /* -copyts keeps the film's own timestamps: without it, what comes after -ss may count from the
+       seek or from the start depending on the file, and the subtitles drift */
+    return ['-nostdin']
+      .concat(QUICK, startAt > 0 ? ['-ss', String(startAt)] : [], ['-i', localProxy(job.u)])
+      .concat(['-copyts', '-map', '0:s:' + job.n, '-f', 'srt', 'pipe:1']);
+  },
+  cues: function (job, text) {
+    return parseSrt(text);
+  }
+};
+var AS_ASS = {
+  program: FFPROBE,
+  mark: '\n',
+  options: function (job, startAt) {
+    return ['-v', 'error']
+      .concat(QUICK, ['-select_streams', 's:' + job.n], startAt > 0 ? ['-read_intervals', startAt + '%'] : [])
+      .concat(['-show_entries', 'packet=pts_time,duration_time,data', '-show_data', '-of', 'compact'])
+      .concat([localProxy(job.u)]);
+  },
+  cues: function (job, text) {
+    return text.split('\n').reduce(function (all, row) {
+      return all.concat(assPacketCues(row, job.sheet));
+    }, []);
+  }
+};
+
+function startWorker(job, program, options) {
+  try {
+    job.worker = spawn(program, options);
+    lowerPriority(job.worker, NICE.SUBTITLES);
+    return job.worker;
+  } catch (e) {
+    job.worker = null;
+    return null;
+  }
+}
+
+/* An ASS track's styles, kept in the file apart from its lines, then its lines. Without them (or if
+   FFprobe does not run) the track is read as SRT, like any other. */
+var SHEET_MAX_BYTES = 4 * 1024 * 1024;
+function readSheet(job, startAt) {
+  var out = '',
+    worker = startWorker(
+      job,
+      FFPROBE,
+      ['-v', 'error']
+        .concat(QUICK, ['-select_streams', 's:' + job.n])
+        .concat(['-show_entries', 'stream=extradata', '-show_data', '-of', 'compact', localProxy(job.u)])
+    ),
+    ended = false;
+  function finish() {
+    if (ended || !isCurrent(job, worker)) return;
+    ended = true;
+    var dump = /extradata=(.*)/.exec(out);
+    if (dump) job.sheet = assSheet(dumpBytes(dump[1]));
+    job.ass = !!job.sheet && Object.keys(job.sheet.styles).length > 0;
+    /* the viewer may have moved while it was read */
+    readFrom(job, Math.floor(firstUnread(job, Math.max(0, job.playhead - LEAD_IN_SECONDS))));
+  }
+  if (!worker) {
+    job.ass = false;
+    return readFrom(job, startAt);
+  }
+  job.startedAt = startAt;
+  job.frontier = startAt;
+  worker.stdout.on('data', function (chunk) {
+    if (out.length < SHEET_MAX_BYTES) out += chunk.toString('utf8');
+  });
+  worker.stderr.on('data', function () {});
+  worker.on('error', finish);
+  worker.on('close', finish);
+}
+
 function readFrom(job, startAt) {
+  if (job.ass && !job.sheet) return readSheet(job, startAt);
+  var way = job.ass ? AS_ASS : AS_SRT,
+    worker = startWorker(job, way.program, way.options(job, startAt)),
+    /* a letter of more than one byte may be cut between two chunks */
+    decoder = new StringDecoder('utf8');
   job.startedAt = startAt;
   job.frontier = startAt;
   job.pending = '';
-  /* -copyts keeps the film's own timestamps: without it, what comes after -ss may count from the
-     seek or from the start depending on the file, and the subtitles drift */
-  /* the tracks are named in the file's header: FFmpeg need not read on to work them out, which
-     took about 2 s of each start on an LG UM7100 */
-  var quick = ['-nostdin', '-probesize', '200000', '-analyzeduration', '0'];
-  var options = (startAt > 0 ? quick.concat(['-ss', String(startAt)]) : quick).concat([
-    '-i',
-    localProxy(job.u),
-    '-copyts',
-    '-map',
-    '0:s:' + job.n,
-    '-f',
-    'srt',
-    'pipe:1'
-  ]);
-  var worker;
-  try {
-    worker = spawn(FFMPEG, options);
-    lowerPriority(worker, NICE.SUBTITLES);
-  } catch (e) {
+  if (!worker) {
     job.done = true;
     job.err = 'spawn failed';
     return;
   }
-  job.worker = worker;
   worker.stdout.on('data', function (chunk) {
     if (!isCurrent(job, worker)) return;
-    job.pending += chunk.toString('utf8');
-    /* only blocks that have ended; the rest waits for the next chunk */
-    var end = job.pending.lastIndexOf('\n\n');
+    job.pending += decoder.write(chunk);
+    /* only pieces that have ended; the rest waits for the next chunk */
+    var end = job.pending.lastIndexOf(way.mark);
     if (end < 0) return;
-    addCues(job, job.pending.slice(0, end));
-    job.pending = job.pending.slice(end + 2);
+    addCues(job, way.cues(job, job.pending.slice(0, end)));
+    job.pending = job.pending.slice(end + way.mark.length);
     /* it has reached a part that is already read */
     var known = firstUnread(job, job.frontier);
     if (known > job.frontier) {
@@ -517,10 +469,14 @@ function readFrom(job, startAt) {
   });
   worker.on('close', function (code) {
     if (!isCurrent(job, worker)) return;
-    addCues(job, job.pending);
+    addCues(job, way.cues(job, job.pending));
     job.pending = '';
     if (code === 0) return endRun(job, Infinity);
     job.worker = null;
+    if (job.ass && !job.cues.length) {
+      job.ass = false;
+      return readFrom(job, startAt);
+    }
     keepStretch(job, job.startedAt, job.frontier);
     var at = Math.floor(firstUnread(job, job.startedAt));
     job.failures = job.failedAt === at ? job.failures + 1 : 1;
@@ -533,10 +489,18 @@ function readFrom(job, startAt) {
 function readStored(key) {
   try {
     var stored = JSON.parse(fs.readFileSync(storedPath(key), 'utf8'));
-    return stored && stored.cues && stored.cues.length ? stored.cues : null;
+    return stored && stored.v === STORED_VERSION && stored.cues.length ? stored.cues : null;
   } catch (e) {
     return null;
   }
+}
+
+/* whether the n-th subtitle track is ASS, as the track list the viewer chose it from said */
+function isAssTrack(u, n) {
+  var track = (knownStreams(u) || []).filter(function (stream) {
+    return stream.codec_type === 'subtitle';
+  })[n];
+  return !!track && /^(ass|ssa)$/.test(track.codec_name || '');
 }
 
 function embStart(q, res) {
@@ -549,10 +513,13 @@ function embStart(q, res) {
   if (reading) stopWorker(reading);
   var playhead = Math.max(0, Math.floor(parseFloat(q.t || '0') || 0));
   var from = Math.max(0, playhead - LEAD_IN_SECONDS);
+  var n = parseInt(q.n || '0', 10) || 0;
   reading = {
     key: key,
     u: q.u,
-    n: parseInt(q.n || '0', 10) || 0,
+    n: n,
+    ass: isAssTrack(q.u, n),
+    sheet: null,
     cues: [],
     seen: {},
     frontier: from,

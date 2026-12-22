@@ -18,16 +18,8 @@ function lsGet(k, d) {
     return d;
   }
 }
-/* the size steps of Settings > Subtitles, which the player's Bigger and Smaller move along and keep */
-var SIZEPCT = [72, 80, 100, 120, 140, 160, 180];
-/* the usual size is Nuvio's TV app's: about 5.3% of the screen's height (57 px at 1080, 38 at 720);
-   the outline is 3.5% of the size */
-var SUB_SCREEN_RATIO = 0.053;
 var subSizeStep = parseInt(lsGet('subtitleSize', '2'), 10);
 if (!(subSizeStep >= 0 && subSizeStep < SIZEPCT.length)) subSizeStep = 2;
-function subSizeOf(step) {
-  return Math.round(((window.innerHeight || 1080) * SUB_SCREEN_RATIO * SIZEPCT[step]) / 100);
-}
 subSize = subSizeOf(subSizeStep);
 /* one step bigger (1) or smaller (-1), kept as the Settings size */
 function stepSubSize(by) {
@@ -44,11 +36,10 @@ function tvTrackSize() {
 subColor = lsGet('subsColor', '#ffffff');
 subOutline = lsGet('subsOutlineColor', '#000000');
 subBgOp = parseFloat(lsGet('subsBgStyle', '0')) || 0;
-/* The choices the player's Style menu goes through, the same ones as Settings > Subtitles
-   (settings-defs.js): colours, background strengths and outline widths (a share of the size). */
+/* The choices the player's Style menu goes through, the same ones as Settings
+   (settings-defs.js): colours, background strengths and outline widths. */
 var SUB_COLORS = ['#ffffff', '#ffe600', '#00e5ff', '#7cf29c', '#d9d9d9'],
   SUB_BACKGROUNDS = ['0', '.3', '.6', '1'],
-  SUB_OUTLINES = { thin: 0.022, normal: 0.035, thick: 0.055 },
   SUB_OUTLINE_ORDER = ['thin', 'normal', 'thick'];
 var subOutlineWidth = SUB_OUTLINES[lsGet('subsOutlineWidth', 'normal')]
     ? lsGet('subsOutlineWidth', 'normal')
@@ -193,6 +184,8 @@ var embTracks = null,
   embErr = '',
   embTimeout = false,
   embN = -1,
+  /* the chosen track's place among the text tracks, which the TV's own player counts by */
+  embTi = null,
   embFirst = false,
   embFailed = false;
 var autoSubDone = false;
@@ -416,7 +409,7 @@ function pollEmbCues() {
       embPolling = false;
       if (want !== embN || !j) return;
       if (j.gone) {
-        setEmbSub(embN);
+        setEmbSub(embN, embTi);
         return;
       }
       // server restarted / job reaped -> re-kick
@@ -430,6 +423,8 @@ function pollEmbCues() {
           releaseSubHold();
         }
       }
+      /* too slow, or not read at all: the TV's own player may still draw it */
+      if (tooSlow(j) || (j.err && !cues.length && v.tvTextTrack && embTi != null)) return letTvDraw(want);
       if (j.err && !cues.length) {
         embFailed = true;
         showToast(P.subtitleFailed);
@@ -439,6 +434,55 @@ function pollEmbCues() {
       if (j.final) embN = -1;
     }
   );
+}
+/* A file too heavy to read a second time while it plays (4K on most TVs) never gives its lines in
+   time. On LG the TV's own player can draw the track instead: without the viewer's colours and
+   delay, but there. True once the lines have been behind the film for TOO_SLOW_MS of playing. */
+var TOO_SLOW_MS = 15000,
+  behindSince = 0,
+  askingTv = false;
+/* a track of signs only: minutes without a line are how it is, not a slow read */
+function onlySigns() {
+  return (embTracks || []).some(function (track) {
+    return track.n === embN && subRank(track) === 2;
+  });
+}
+function tooSlow(answer) {
+  var t = v.currentTime,
+    ready = answer.done || v.paused || !v.tvTextTrack || embTi == null || onlySigns();
+  /* a sign or a watermark that lasts for minutes does not mean the lines after it were read */
+  for (var i = cues ? cues.length - 1 : -1; i >= 0 && !ready; i--)
+    ready = cues[i].s > t || (cues[i].e > t && cues[i].e - cues[i].s < 30);
+  if (ready) behindSince = 0;
+  else if (!behindSince) behindSince = Date.now();
+  return !!behindSince && Date.now() - behindSince >= TOO_SLOW_MS;
+}
+function letTvDraw(n) {
+  behindSince = 0;
+  if (askingTv) return;
+  askingTv = true;
+  v.tvTextTrack(embTi, function (ok) {
+    askingTv = false;
+    if (curSub !== 'emb:' + n) {
+      /* another subtitle was chosen meanwhile */
+      if (ok && !v.tvTrackOn) v.tvTextTrack(-1);
+      return;
+    }
+    /* refused: the lines of the server, late, are still better than none, and it is not asked again */
+    if (!ok) {
+      embTi = null;
+      return;
+    }
+    v.tvTrackOn = true;
+    tvTrackSize();
+    embN = -1;
+    embFirst = true;
+    cues = [];
+    subEl.textContent = '';
+    subEl._t = null;
+    showToast(P.tvDrawsSubs);
+    releaseSubHold();
+  });
 }
 // TRY NATIVE: the TV already decodes the MKV; ask its pipeline to render this text track
 // (mode="showing"). Far better than demuxing over the network if the TV exposes the tracks.
@@ -461,6 +505,8 @@ function setEmbSub(n, ti) {
   if (v.selectTextTrack) return setPlayerTextTrack(n);
   tvTrackOff();
   curSub = 'emb:' + n;
+  embTi = ti == null ? null : ti;
+  behindSince = 0;
   trackChosenAt = Date.now();
   cues = [];
   embFirst = false;
@@ -623,56 +669,32 @@ function eh(s) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
-/* As Nuvio's TV app draws them by default: regular letters with a solid outline all around in the
-   outline colour (a 2 px stroke at the usual size), no shadow and no box. A stroke needs paint-order,
-   which old TV browsers lack, so the outline is the line drawn at sixteen points around itself. */
-var OUTLINE_POINTS = 16;
-function subOutlineShadow(color) {
-  var r = Math.max(1, subSize * SUB_OUTLINES[subOutlineWidth]),
-    sh = [];
-  for (var i = 0; i < OUTLINE_POINTS; i++) {
-    var a = (i / OUTLINE_POINTS) * 2 * Math.PI;
-    sh.push((Math.cos(a) * r).toFixed(2) + 'px ' + (Math.sin(a) * r).toFixed(2) + 'px 0 ' + color);
-  }
-  return sh.join(',');
+function subStyle(size) {
+  return subtitleCss({
+    size: size,
+    color: subColor,
+    opacity: subOpacity,
+    outline: subOutline,
+    outlineWidth: subOutlineWidth,
+    shadow: subShadow,
+    background: subBgOp
+  });
 }
-function subStyle() {
-  var bg = subBgOp > 0 ? 'background:rgba(0,0,0,' + subBgOp + ');padding:2px 16px;border-radius:8px;' : '';
-  return (
-    'font-size:' +
-    subSize +
-    'px;color:' +
-    subColor +
-    ';opacity:' +
-    subOpacity +
-    ';text-shadow:' +
-    subOutlineShadow(subOutline) +
-    /* a soft shadow under the outline, when asked for */
-    (subShadow ? ',0 3px 6px rgba(0,0,0,.75)' : '') +
-    ';' +
-    bg
-  );
-}
-/* Cues can arrive out of order (an extraction restarted from 0 appends earlier lines),
-   so the first matching cue is found by a full scan. The scan also records when the
-   set of active cues next changes, and the result is reused until then: one scan per
+/* ---- which lines show now ----
+   Several lines may be spoken or shown at once: two people, or a sign while someone talks. Cues can
+   arrive out of order (an extraction restarted from 0 appends earlier lines), so they are found by a
+   full scan, which also records when the set next changes; until then it is reused: one scan per
    subtitle boundary instead of one per timeupdate. */
-var cueMemo = { list: null, len: 0, from: 0, until: -1, txt: '', look: null };
-function cueText(t) {
+var cueMemo = { list: null, len: 0, from: 0, until: -1, now: [] };
+function cuesAt(t) {
   var m = cueMemo;
-  if (m.list === cues && m.len === cues.length && t >= m.from && t < m.until) return m.txt;
-  var txt = '',
-    look = null,
-    found = false,
+  if (m.list === cues && m.len === cues.length && t >= m.from && t < m.until) return m.now;
+  var now = [],
     until = Infinity;
   for (var i = 0; i < cues.length; i++) {
     var c = cues[i];
-    if (t >= c.s && t <= c.e) {
-      if (!found) {
-        found = true;
-        txt = c.t;
-        look = c.l || null;
-      }
+    if (t >= c.s && t < c.e) {
+      now.push(c);
       if (c.e < until) until = c.e;
     } else if (c.s > t && c.s < until) until = c.s;
   }
@@ -680,12 +702,60 @@ function cueText(t) {
   m.len = cues.length;
   m.from = t;
   m.until = until;
-  m.txt = txt;
-  m.look = look;
-  return txt;
+  m.now = showable(now);
+  return m.now;
 }
-/* ASS styling, when Settings asks for it: where the line sits, italic, bold and colour */
-var ASS_STYLE = lsGet('assStyle', 'false') === 'true';
+/* where a line goes, as the numpad (2 is bottom centre), and whether at a point of the picture */
+function cuePlace(c) {
+  return (ASS_STYLE && c.l && c.l.a) || 2;
+}
+function atPoint(c) {
+  return ASS_STYLE && !!c.l && c.l.x != null;
+}
+/* What a TV can show and someone can read of the lines of one moment: not the same text twice in one
+   place (typesetters put a sign over its own shadow), nor a line that runs a blink into the next one,
+   and a few at most in each place. */
+var OVERRUN_SECONDS = 0.25,
+  LINES_PER_PLACE = 3,
+  SIGNS_AT_ONCE = 8;
+function showable(now) {
+  if (now.length < 2) return now;
+  var seen = {},
+    count = {},
+    out = [],
+    i;
+  /* the last to start first, those that start together as the file has them: they are the ones kept */
+  var order = now.map(function (c, at) {
+    return { c: c, at: at };
+  });
+  order.sort(function (a, b) {
+    return b.c.s - a.c.s || a.at - b.at;
+  });
+  for (i = 0; i < order.length; i++) {
+    var c = order[i].c,
+      point = atPoint(c),
+      place = point ? 'point' : cuePlace(c),
+      id = c.t + '|' + (point ? c.l.x.toFixed(2) + ',' + c.l.y.toFixed(2) : place);
+    if (seen[id]) continue;
+    seen[id] = true;
+    /* order[i - 1] started after it, or with it */
+    var overrun = false;
+    for (var j = 0; j < i && !point && !overrun; j++) {
+      var later = order[j].c;
+      overrun =
+        later.s > c.s && !atPoint(later) && cuePlace(later) === place && c.e - later.s < OVERRUN_SECONDS;
+    }
+    if (overrun) continue;
+    count[place] = (count[place] || 0) + 1;
+    if (count[place] <= (point ? SIGNS_AT_ONCE : LINES_PER_PLACE)) out.push(c);
+  }
+  return out;
+}
+
+/* ---- how a line looks ----
+   The look the file gives a line (server/cues.js), unless Settings turns it off: its place, italic,
+   bold and colour, of the whole line or of pieces of it. */
+var ASS_STYLE = lsGet('assStyle', 'true') === 'true';
 function lookStyle(look) {
   if (!ASS_STYLE || !look) return '';
   return (
@@ -694,13 +764,84 @@ function lookStyle(look) {
     (look.c ? 'color:' + look.c + ';' : '')
   );
 }
-/* 7, 8 and 9 are the top row of the numpad, 4, 5 and 6 the middle; 1 and 7 lean left, 3 and 9 right */
-function placeSub(look) {
-  var a = (ASS_STYLE && look && look.a) || 2,
-    row = a >= 7 ? 'top' : a >= 4 ? 'middle' : 'bottom';
-  subEl.style.top = row === 'top' ? '6%' : row === 'middle' ? '45%' : '';
-  subEl.style.bottom = row === 'bottom' ? subBottom + '%' : 'auto';
-  subEl.style.textAlign = a % 3 === 1 ? 'left' : a % 3 === 0 ? 'right' : 'center';
+/* the part of the screen the picture covers, inside its black bars */
+function pictureBox() {
+  var w = window.innerWidth || 1920,
+    h = window.innerHeight || 1080,
+    vw = v.videoWidth || 0,
+    vh = v.videoHeight || 0;
+  if (!vw || !vh) return { x: 0, y: 0, w: w, h: h };
+  var fit = v.style && v.style.objectFit === 'cover' ? Math.max : Math.min,
+    scale = fit(w / vw, h / vh);
+  return { x: (w - vw * scale) / 2, y: (h - vh * scale) / 2, w: vw * scale, h: vh * scale };
+}
+/* A sign keeps the size the file gives it, so it fits where it was put, within what can be read and
+   what does not cover the film. ASS measures a letter with the space around it. */
+var ASS_LETTER = 0.8;
+function signSize(look, box) {
+  if (!look.z) return subSize;
+  return Math.round(Math.max(subSize * 0.5, Math.min(subSize * 1.5, look.z * box.h * ASS_LETTER)));
+}
+function lineEl(c, text, size) {
+  var line = document.createElement('span');
+  line.style.cssText = subStyle(size || subSize) + 'white-space:pre-line;' + lookStyle(c.l);
+  /* a line that lost its sounds or speakers no longer matches its pieces */
+  if (!ASS_STYLE || !c.r || text !== c.t) {
+    line.textContent = text;
+    return line;
+  }
+  for (var i = 0; i < c.r.length; i++) {
+    /* not a span: player.css draws those as lines */
+    var piece = document.createElement('i');
+    piece.style.cssText = 'font-style:normal;' + lookStyle(c.r[i]);
+    piece.textContent = c.r[i].t;
+    line.appendChild(piece);
+  }
+  return line;
+}
+/* The box of one place of the screen. Bottom centre is #sub itself, where every plain subtitle is;
+   7, 8 and 9 are the top row, 4, 5 and 6 the middle; 1, 4 and 7 lean left, 3, 6 and 9 right. */
+function placeEl(a) {
+  if (a === 2) return subEl;
+  var el = document.createElement('div'),
+    middle = 'translateY(-50%)';
+  el.style.cssText =
+    'position:fixed;left:6%;right:6%;text-align:' +
+    (a % 3 === 1 ? 'left' : a % 3 === 0 ? 'right' : 'center') +
+    ';' +
+    (a >= 7
+      ? 'top:6%'
+      : a >= 4
+        ? 'top:50%;-webkit-transform:' + middle + ';transform:' + middle
+        : 'bottom:' + subBottom + '%');
+  subEl.appendChild(el);
+  return el;
+}
+/* a line at a point of the picture: its place says which corner or side of the line is there */
+function drawSign(c, text, box) {
+  var el = document.createElement('div'),
+    a = c.l.a,
+    shift =
+      'translate(' +
+      (a % 3 === 1 ? '0' : a % 3 === 0 ? '-100%' : '-50%') +
+      ',' +
+      (a >= 7 ? '0' : a >= 4 ? '-50%' : '-100%') +
+      ')';
+  el.style.cssText =
+    'position:fixed;white-space:nowrap;left:' +
+    Math.round(box.x + c.l.x * box.w) +
+    'px;top:' +
+    Math.round(box.y + c.l.y * box.h) +
+    'px;text-align:' +
+    (a % 3 === 1 ? 'left' : a % 3 === 0 ? 'right' : 'center') +
+    ';-webkit-transform:' +
+    shift +
+    ';transform:' +
+    shift;
+  var line = lineEl(c, text, signSize(c.l, box));
+  line.style.whiteSpace = 'pre';
+  el.appendChild(line);
+  subEl.appendChild(el);
 }
 /* A style or the delay changed in the menu: the line on screen now shows it at once. Waiting for the
    next time update left it as it was until the next line when paused, and on the TVs whose own
@@ -720,19 +861,39 @@ function withoutSdh(text) {
 }
 function renderSub() {
   if (curSub === 'off') return;
-  var txt = '';
-  if (cues && cues.length) txt = cueText(v.currentTime - subDelay);
-  if (txt && NO_SDH) txt = withoutSdh(txt);
-  if (subEl._t !== txt) {
-    subEl._t = txt;
-    subEl.textContent = '';
-    var look = txt ? cueMemo.look : null;
-    if (ASS_STYLE) placeSub(look);
-    if (txt) {
-      var sp = document.createElement('span');
-      sp.style.cssText = subStyle() + 'white-space:pre-line;' + lookStyle(look);
-      sp.textContent = txt;
-      subEl.appendChild(sp);
+  var now = cues && cues.length ? cuesAt(v.currentTime - subDelay) : [],
+    lines = [],
+    key = '',
+    i;
+  for (i = 0; i < now.length; i++) {
+    var text = NO_SDH ? withoutSdh(now[i].t) : now[i].t;
+    if (!text) continue;
+    lines.push({ c: now[i], t: text });
+    key +=
+      text + '|' + cuePlace(now[i]) + (atPoint(now[i]) ? '@' + now[i].l.x + ',' + now[i].l.y : '') + '\n';
+  }
+  if (subEl._t === key) return;
+  subEl._t = key;
+  subEl.textContent = '';
+  var places = {},
+    box = null;
+  for (i = 0; i < lines.length; i++) {
+    var c = lines[i].c,
+      a = cuePlace(c);
+    if (atPoint(c)) {
+      box = box || pictureBox();
+      drawSign(c, lines[i].t, box);
+      continue;
     }
+    /* The line that was there first keeps its place next to the edge. They come newest first, which is
+       already their order at the bottom of the screen; at the top a newer one goes under the older. */
+    var place = places[a] || (places[a] = { el: placeEl(a), rows: [] }),
+      row = document.createElement('div'),
+      before = null;
+    row.appendChild(lineEl(c, lines[i].t));
+    for (var r = 0; a >= 7 && r < place.rows.length && !before; r++)
+      if (place.rows[r].s > c.s) before = place.rows[r].el;
+    place.el.insertBefore(row, before);
+    place.rows.push({ el: row, s: c.s });
   }
 }

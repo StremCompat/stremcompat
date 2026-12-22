@@ -37,6 +37,8 @@ function installUpdate(info, onStatus, done) {
 function openUpdater() {
   return false;
 }
+/* only the app draws the subtitles inside a file */
+var TV_DRAWS_SUBTITLES = false;
 // Service endpoints, the build profile, viewport metrics and DOM/event helpers.
 /* ================= utils ================= */
 var CIN = 'https://v3-cinemeta.strem.io';
@@ -441,8 +443,8 @@ var UI_TEXT = {
     lookLightHint: 'No effects and smaller images. Best for webOS 3 and TVs with little memory.',
     setupSkip: 'Skip',
     setupHint: 'You can change this later in Settings.',
-    uiModeLabel: 'How the app is used',
-    uiLookLabel: 'Look',
+    uiModeLabel: 'Options shown',
+    uiLookLabel: 'Effects and images',
     lookStandard: 'Standard',
     lookStandardHint: 'Recommended for most TVs. The look of earlier versions.',
     providerNuvio: 'Nuvio',
@@ -601,6 +603,7 @@ var UI_TEXT = {
       "Can't reach Stremio. Check the TV's internet connection. If other apps work, turn off IPv6 in the TV's network settings. ({0})",
     noConnectionShort: 'No connection to Stremio',
     evNoNetwork: 'Stremio could not be reached',
+    evAppEnded: 'The app ended without being closed',
     lastSource: 'Last source',
     continuePlayback: 'Continue playback',
     sameSource: 'The same source used previously',
@@ -628,7 +631,7 @@ var UI_TEXT = {
       'The torrent engine is not available on this TV. Debrid and direct sources still work.',
     diagEngineReady: 'Ready, starts with the first torrent',
     torrentsNoRoom: 'Not enough free space on the TV for torrents. Debrid and direct sources still work.',
-    assStyle: 'ASS subtitle styling (position, italic, colour)',
+    assStyle: 'Keep the position, italics and colours of the file',
     diagOnUsb: 'on the USB drive',
     diagCache: 'cache {0} of {1} MB',
     clearTorrentCache: 'Clear torrent cache',
@@ -674,6 +677,11 @@ var UI_TEXT = {
     subsTag: 'SUBS',
     automatic: 'Automatic',
     subtitlesGroup: 'Subtitles',
+    subtitleLookGroup: 'Subtitle style',
+    torrentsGroup: 'Torrents',
+    subtitlePreview: 'Subtitle example',
+    optionsAll: 'All',
+    optionsEssential: 'Only the essential ones',
     subtitleSize: 'Subtitle size',
     defaultLanguage: 'Default language',
     backupLanguage: 'Backup language',
@@ -868,6 +876,7 @@ var UI_TEXT = {
       subtitlesReady: 'Subtitles ready',
       subtitleFailed: 'Subtitle extraction failed',
       nativeSubs: 'Native subtitles on',
+      tvDrawsSubs: 'Read by the TV: this file is too heavy to extract from',
       noNative: 'No native track — extracting…',
       preparingSubs: 'Preparing subtitles…',
       loadingSubtitle: 'Loading subtitles…',
@@ -1087,8 +1096,8 @@ var UI_TEXT = {
     lookLightHint: 'Sem efeitos e com imagens menores. Melhor para webOS 3 e TVs com pouca memória.',
     setupSkip: 'Pular',
     setupHint: 'Dá para mudar depois em Configurações.',
-    uiModeLabel: 'Modo de uso',
-    uiLookLabel: 'Visual',
+    uiModeLabel: 'Opções mostradas',
+    uiLookLabel: 'Efeitos e imagens',
     lookStandard: 'Padrão',
     lookStandardHint: 'Recomendado para a maioria das TVs. O visual das versões anteriores.',
     providerNuvio: 'Nuvio',
@@ -1247,6 +1256,7 @@ var UI_TEXT = {
       'Não foi possível conectar ao Stremio. Verifique a internet da TV. Se outros apps funcionam, desative o IPv6 nas configurações de rede da TV. ({0})',
     noConnectionShort: 'Sem conexão com o Stremio',
     evNoNetwork: 'O Stremio não pôde ser alcançado',
+    evAppEnded: 'O app encerrou sem ser fechado',
     lastSource: 'Última fonte',
     continuePlayback: 'Continuar reprodução',
     sameSource: 'A mesma fonte usada anteriormente',
@@ -1275,7 +1285,7 @@ var UI_TEXT = {
     diagEngineReady: 'Pronto, inicia com o primeiro torrent',
     torrentsNoRoom:
       'Não há espaço livre suficiente na TV para torrents. Fontes debrid e diretas continuam funcionando.',
-    assStyle: 'Estilo das legendas ASS (posição, itálico, cor)',
+    assStyle: 'Manter posição, itálico e cores do arquivo',
     diagOnUsb: 'no pendrive',
     diagCache: 'cache {0} de {1} MB',
     clearTorrentCache: 'Limpar cache de torrents',
@@ -1321,6 +1331,11 @@ var UI_TEXT = {
     subsTag: 'LEG',
     automatic: 'Automática',
     subtitlesGroup: 'Legendas',
+    subtitleLookGroup: 'Estilo das legendas',
+    torrentsGroup: 'Torrents',
+    subtitlePreview: 'Exemplo de legenda',
+    optionsAll: 'Todas',
+    optionsEssential: 'Só as essenciais',
     subtitleSize: 'Tamanho da legenda',
     defaultLanguage: 'Idioma padrão',
     backupLanguage: 'Idioma de reserva',
@@ -1516,6 +1531,7 @@ var UI_TEXT = {
       subtitlesReady: 'Legendas prontas',
       subtitleFailed: 'Falha ao extrair legendas',
       nativeSubs: 'Legendas nativas ativadas',
+      tvDrawsSubs: 'Lida pela TV: arquivo pesado demais para extrair',
       noNative: 'Faixa nativa indisponível — extraindo…',
       preparingSubs: 'Preparando legendas…',
       loadingSubtitle: 'Carregando legenda…',
@@ -2146,6 +2162,120 @@ function matchingNextSource(items, pref) {
     }
   }
   return best;
+}
+// How subtitles look, shared by the player and by the preview in Settings.
+/* the size steps of Settings, which the player's Bigger and Smaller move along and keep */
+var SIZEPCT = [72, 80, 100, 120, 140, 160, 180];
+/* the usual size is Nuvio's TV app's: about 5.3% of the screen's height (57 px at 1080, 38 at 720) */
+var SUB_SCREEN_RATIO = 0.053;
+function subSizeOf(step) {
+  return Math.round(((window.innerHeight || 1080) * SUB_SCREEN_RATIO * SIZEPCT[step]) / 100);
+}
+/* outline widths, as a share of the size */
+var SUB_OUTLINES = { thin: 0.022, normal: 0.035, thick: 0.055 };
+/* As Nuvio's TV app draws them by default: regular letters with a solid outline all around, no
+   shadow and no box. A stroke needs paint-order, which old TV browsers lack, so the outline is the
+   line drawn at sixteen points around itself. */
+var OUTLINE_POINTS = 16;
+function subOutlineShadow(color, width) {
+  var r = Math.max(1, width),
+    sh = [];
+  for (var i = 0; i < OUTLINE_POINTS; i++) {
+    var a = (i / OUTLINE_POINTS) * 2 * Math.PI;
+    sh.push((Math.cos(a) * r).toFixed(2) + 'px ' + (Math.sin(a) * r).toFixed(2) + 'px 0 ' + color);
+  }
+  return sh.join(',');
+}
+/* look: size (px), color, opacity, outline (colour), outlineWidth (a name of SUB_OUTLINES), shadow
+   and background (how solid, 0 for none) */
+function subtitleCss(look) {
+  return (
+    'font-size:' +
+    look.size +
+    'px;color:' +
+    look.color +
+    ';opacity:' +
+    look.opacity +
+    ';text-shadow:' +
+    subOutlineShadow(look.outline, look.size * SUB_OUTLINES[look.outlineWidth]) +
+    /* a soft shadow under the outline, when asked for */
+    (look.shadow ? ',0 3px 6px rgba(0,0,0,.75)' : '') +
+    ';' +
+    (look.background > 0
+      ? 'background:rgba(0,0,0,' + look.background + ');padding:2px 16px;border-radius:8px;'
+      : '')
+  );
+}
+// The wheel of the Magic Remote (or of a mouse) moves through lists: a notch is a press of Up or Down.
+var WHEEL_GAP_MS = 90,
+  wheelLast = 0,
+  /* where the pointer was at the last notch */
+  wheelX = -1,
+  wheelY = -1;
+/* wanted(): whether the wheel does something now */
+function wheelToKeys(wanted) {
+  document.addEventListener(
+    'wheel',
+    function (e) {
+      if (!wanted()) return;
+      e.preventDefault();
+      wheelX = e.clientX;
+      wheelY = e.clientY;
+      var now = Date.now();
+      if (!e.deltaY || now - wheelLast < WHEEL_GAP_MS) return;
+      wheelLast = now;
+      var press = document.createEvent('Event');
+      press.initEvent('keydown', true, true);
+      press.keyCode = e.deltaY > 0 ? 40 : 38;
+      document.dispatchEvent(press);
+    },
+    { passive: false }
+  );
+}
+/* A list that moves under a pointer that stays still puts another item under it: that is not
+   someone pointing at the item, and the focus stays where the wheel took it. */
+function movedByWheel(e) {
+  return e.clientX === wheelX && e.clientY === wheelY;
+}
+// Whether the app ended without being closed: a TV short of memory ends it at once, and it opens
+// again by itself or by the viewer's hand. While a page shows it keeps a record of where it is,
+// which leaving the page or the app takes away; one found at the next start tells what happened.
+var RUN_KEY = 'runningAt',
+  RUN_BEAT_MS = 15000,
+  /* an older record says little: the TV may have been unplugged */
+  RUN_RECENT_MS = 120000;
+/* where() names the screen; ended(where) is told about the last run, when it ended by itself */
+function keepRunRecord(where, ended) {
+  function read() {
+    try {
+      return JSON.parse(localStorage.getItem(RUN_KEY) || 'null');
+    } catch (e) {
+      return null;
+    }
+  }
+  function beat() {
+    if (document.hidden || document.webkitHidden) return;
+    try {
+      localStorage.setItem(RUN_KEY, JSON.stringify({ at: Date.now(), where: where() }));
+    } catch (e) {}
+  }
+  function leave() {
+    try {
+      localStorage.removeItem(RUN_KEY);
+    } catch (e) {}
+  }
+  function shownOrHidden() {
+    if (document.hidden || document.webkitHidden) leave();
+    else beat();
+  }
+  var last = read(),
+    age = last ? Date.now() - last.at : -1;
+  if (age >= 0 && age < RUN_RECENT_MS) ended(last.where);
+  beat();
+  setInterval(beat, RUN_BEAT_MS);
+  window.addEventListener('pagehide', leave, false);
+  document.addEventListener('visibilitychange', shownOrHidden, false);
+  document.addEventListener('webkitvisibilitychange', shownOrHidden, false);
 }
 // Applying the interface language to the static markup and switching it.
 function applyTextSize() {
@@ -6921,7 +7051,8 @@ function diagEventLine(e) {
       streamref_failed: 'evPrepareFailed',
       play_rejected: 'evPlayRejected',
       addon_unavailable: 'evAddonDown',
-      network_unreachable: 'evNoNetwork'
+      network_unreachable: 'evNoNetwork',
+      app_ended: 'evAppEnded'
     }[e.kind];
   return hh + ':' + mm + '  ·  ' + tx(key || e.kind) + (e.detail ? ' (' + e.detail + ')' : '');
 }
@@ -7010,6 +7141,34 @@ function settingsCategories() {
     { k: 'subsLang', lb: tx('defaultLanguage'), opts: langOpts, d: defaultMediaLanguage() },
     { k: 'subsLang2', lb: tx('backupLanguage'), opts: backupOpts, d: '' },
     {
+      k: 'forcedSubs',
+      lb: tx('forcedSubsSetting'),
+      opts: [
+        ['false', tx('disabled')],
+        ['true', tx('enabled')]
+      ],
+      d: 'false'
+    },
+    {
+      k: 'subsNoSdh',
+      lb: tx('subtitleNoSdh'),
+      opts: [
+        ['false', tx('disabled')],
+        ['true', tx('enabled')]
+      ],
+      d: 'false'
+    },
+    {
+      k: 'embSubsMode',
+      lb: tx('embeddedSubtitles'),
+      opts: [
+        ['server', tx('extractRecommended')],
+        ['native', tx('tvNative')]
+      ],
+      d: 'server'
+    },
+    { head: tx('subtitleLookGroup'), id: 'subtitleLook' },
+    {
       k: 'subtitleSize',
       lb: tx('subtitleSize'),
       opts: [
@@ -7096,40 +7255,13 @@ function settingsCategories() {
       d: '1'
     },
     {
-      k: 'subsNoSdh',
-      lb: tx('subtitleNoSdh'),
-      opts: [
-        ['false', tx('disabled')],
-        ['true', tx('enabled')]
-      ],
-      d: 'false'
-    },
-    {
       k: 'assStyle',
       lb: tx('assStyle'),
       opts: [
         ['false', tx('disabled')],
         ['true', tx('enabled')]
       ],
-      d: 'false'
-    },
-    {
-      k: 'forcedSubs',
-      lb: tx('forcedSubsSetting'),
-      opts: [
-        ['false', tx('disabled')],
-        ['true', tx('enabled')]
-      ],
-      d: 'false'
-    },
-    {
-      k: 'embSubsMode',
-      lb: tx('embeddedSubtitles'),
-      opts: [
-        ['server', tx('extractRecommended')],
-        ['native', tx('tvNative')]
-      ],
-      d: 'server'
+      d: 'true'
     },
     { head: tx('audioGroup'), id: 'audio' },
     {
@@ -7156,8 +7288,8 @@ function settingsCategories() {
       k: 'uiMode',
       lb: tx('uiModeLabel'),
       opts: [
-        ['full', tx('modeFull')],
-        ['simple', tx('modeSimple')]
+        ['full', tx('optionsAll')],
+        ['simple', tx('optionsEssential')]
       ],
       d: 'full'
     },
@@ -7257,6 +7389,7 @@ function settingsCategories() {
     { k: '__clearSearches', lb: tx('clearSearches'), action: true },
     { k: '__clearCw', lb: tx('clearCw'), action: true },
     { k: '__showNew', lb: tx('showHiddenNewEpisodes'), action: true },
+    { head: tx('torrentsGroup'), id: 'torrents' },
     {
       k: 'torrentsOnUsb',
       lb: tx('torrentsOnUsb'),
@@ -7284,6 +7417,15 @@ function settingsCategories() {
     defs = defs.filter(function (d) {
       return d.k !== '__profile';
     });
+  /* the languages are for the automatic choice only */
+  if (lsRaw('enableDefaultAudioTrack', 'false') !== 'true')
+    defs = defs.filter(function (d) {
+      return !/^defaultAudioTrack2?$/.test(d.k || '');
+    });
+  if (!TV_DRAWS_SUBTITLES)
+    defs = defs.filter(function (d) {
+      return d.k !== 'embSubsMode';
+    });
   /* Simple keeps what most people change: languages, subtitle size, the look and the account */
   if (simpleMode()) {
     var essential =
@@ -7299,8 +7441,7 @@ function settingsCategories() {
   /* these depend on FFmpeg or on memory only the LG packages can spare */
   if (!HAS_MEDIA_TOOLS)
     for (var nf = defs.length - 1; nf >= 0; nf--)
-      if (/^(scrubPreview|embSubsMode|bgTrailer|torrentsOnUsb|__clearCache)$/.test(defs[nf].k || ''))
-        defs.splice(nf, 1);
+      if (/^(scrubPreview|bgTrailer|torrentsOnUsb|__clearCache)$/.test(defs[nf].k || '')) defs.splice(nf, 1);
   var cats = [];
   for (var i = 0; i < defs.length; i++) {
     var def = defs[i];
@@ -11316,9 +11457,8 @@ var addonStore = {
     var cards = $('aGrid').getElementsByClassName('scard');
     setF(cards, !off && this.zone === 'grid' ? this.idx : -1);
     /* the focused row in view */
-    var row = Math.floor(this.idx / 3),
-      card = cards[0],
-      y = card && row > 0 ? row * (card.offsetHeight + 24) : 0;
+    var first = cards[this.idx - (this.idx % 3)],
+      y = first ? first.offsetTop - cards[0].offsetTop : 0;
     $('aGrid').style.transform = 'translateY(-' + y + 'px)';
     $('aGrid').style.webkitTransform = 'translateY(-' + y + 'px)';
     if (this.more && !this.loading && this.idx >= this.items.length - 6) this.load(true);
@@ -11847,6 +11987,8 @@ var settings = {
     this.fdefs = [];
     this.idx = 0;
     $('setAcct').style.display = cat.id === 'account' || cat.id === 'logout' ? '' : 'none';
+    $('setWrap').className = cat.id === 'subtitleLook' ? 'preview' : '';
+    this.paintPreview();
     var hd = document.createElement('div');
     hd.className = 'setgrp';
     hd.textContent = cat.name;
@@ -11869,6 +12011,34 @@ var settings = {
       this.paintValue(i);
     }
     this.paintServerAddress();
+    this.paint();
+  },
+  /* a line of subtitles as the player draws it with what is chosen, above the options of its look */
+  paintPreview: function () {
+    if (this.cats[this.catIdx].id !== 'subtitleLook') return;
+    var line = $('setPreview').getElementsByTagName('span')[0],
+      size = parseInt(lsRaw('subtitleSize', '2'), 10);
+    line.style.cssText = subtitleCss({
+      size: subSizeOf(SIZEPCT[size] ? size : 2),
+      color: lsRaw('subsColor', '#ffffff'),
+      opacity: lsRaw('subsOpacity', '1'),
+      outline: lsRaw('subsOutlineColor', '#000000'),
+      outlineWidth: SUB_OUTLINES[lsRaw('subsOutlineWidth', 'normal')]
+        ? lsRaw('subsOutlineWidth', 'normal')
+        : 'normal',
+      shadow: lsRaw('subsShadow', 'false') === 'true',
+      background: parseFloat(lsRaw('subsBgStyle', '0')) || 0
+    });
+    line.textContent = tx('subtitlePreview');
+    /* the box stands for the bottom of the screen, where Position moves the line */
+    line.parentNode.style.bottom = lsRaw('subsBottom', '8') * 1.5 + '%';
+  },
+  /* an option that shows or hides others changed: the group again, with the focus where it was */
+  redrawCat: function () {
+    var idx = this.idx;
+    this.cats = settingsCategories();
+    this.showCat();
+    this.idx = Math.min(idx, this.els.length - 1);
     this.paint();
   },
   /* a switch for on and off, otherwise the chosen value */
@@ -12082,6 +12252,11 @@ var settings = {
     storeSetting(def, def.opts[ci][0]);
     if (def.k === 'uiTextSize') applyTextSize();
     if (def.k === 'uiLook') lookChosen();
+    this.paintPreview();
+    if (def.k === 'enableDefaultAudioTrack') {
+      this.redrawCat();
+      return true;
+    }
     if (def.k === 'uiMode' || def.k === UI_LANG_KEY) {
       if (def.k === UI_LANG_KEY) setUILanguage(def.opts[ci][0]);
       this.enter(true);
@@ -12116,6 +12291,7 @@ var settings = {
         setUILanguage(old.v);
         this.enter(true);
       } else this.paintValue(idx);
+      this.paintPreview();
     }
     this.paint();
   },
@@ -12187,6 +12363,9 @@ var settings = {
     this.paint();
     return true;
   }
+};
+window.__SC_PAINT_SUBTITLE_PREVIEW__ = function () {
+  settings.paintPreview();
 };
 // Typing the streaming server address with the remote.
 /* Letters, digits and what an address needs, ten to a row; below them delete, clear, back
@@ -12663,7 +12842,6 @@ function pointerBoard(target, board, activate) {
     board.rowIdx = r;
     board.top = false;
     row.col = i;
-    topNav.active = false;
     board.paint();
     board.hero();
     if (activate && row.items[i]) openItem(row.items[i]);
@@ -12672,7 +12850,7 @@ function pointerBoard(target, board, activate) {
   return false;
 }
 function pointerUI(target, activate) {
-  var i, r, row, def;
+  var i;
   if (serverPanel.open) {
     i = pointerIndex(target, serverPanel.els);
     if (i >= 0) {
@@ -12779,6 +12957,16 @@ function pointerUI(target, activate) {
     }
     return true;
   }
+  /* something of the screen pointed at takes the focus from the side menu, which closes */
+  var menuOpen = topNav.active;
+  topNav.active = false;
+  var hit = pointerScreen(target, activate);
+  if (!hit) topNav.active = menuOpen;
+  else if (menuOpen) topNav.paint();
+  return hit;
+}
+function pointerScreen(target, activate) {
+  var i, r, row, def;
   if (SCR === 'login') {
     if (target === $('lgBtn') || target.parentNode === $('lgBtn')) {
       login.zone = 'btn';
@@ -12867,7 +13055,6 @@ function pointerUI(target, activate) {
   if (SCR === 'search') {
     i = pointerIndex(target, search.keyEls);
     if (i >= 0) {
-      topNav.active = false;
       search.zone = 'keys';
       search.keyIdx = i;
       if (activate) search.press(SEARCH_KEYS[i]);
@@ -12876,7 +13063,6 @@ function pointerUI(target, activate) {
     }
     i = pointerIndex(target, search.recentEls);
     if (i >= 0) {
-      topNav.active = false;
       search.zone = 'recent';
       search.recentIdx = i;
       search.paint();
@@ -12899,10 +13085,8 @@ function pointerUI(target, activate) {
   if (SCR === 'addons') {
     i = pointerIndex(target, addonPanel.els);
     if (i >= 0) {
-      topNav.active = false;
       addonPanel.idx = i;
       addonPanel.paint();
-      topNav.paint();
       if (activate) addonPanel.activate(i);
       return true;
     }
@@ -12970,7 +13154,7 @@ on(
   document,
   'mouseover',
   function (e) {
-    if (!pointerOff()) queuePointerHover(e.target);
+    if (!pointerOff() && !movedByWheel(e)) queuePointerHover(e.target);
   },
   false
 );
@@ -12998,6 +13182,9 @@ on(
   },
   false
 );
+wheelToKeys(function () {
+  return !pointerOff();
+});
 /* idle trailer: after 10s the UI melts away; the focused title's trailer plays
    muted (no subs) behind the artwork, and once it's actually rolling the whole
    foreground fades to 0. 360p to stay easy on RAM; any key kills it instantly. */
@@ -13520,6 +13707,15 @@ window.__SC_PHASE__('M4');
     true
   );
 })();
+/* Diagnostics tells which screen the app ended on, and how little memory was left (server/routes.js) */
+keepRunRecord(
+  function () {
+    return SCR;
+  },
+  function (where) {
+    clientDiag('app_ended', { where: where });
+  }
+);
 // Startup: choose login or Home, restore deep links and start the silent syncs.
 /* ================= boot ================= */
 var HOME_WAIT_MS = 7000;

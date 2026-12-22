@@ -25,7 +25,6 @@ function itemOf(L, def) {
 /* what only means something on a TV: its player's options, its look, its remote, its USB drive */
 var TV_ONLY = [
   'scrubPreview',
-  'assStyle',
   'embSubsMode',
   'uiMode',
   'uiLook',
@@ -42,17 +41,8 @@ var TV_ONLY = [
   '__reload'
 ];
 /* what the phone's players (ExoPlayer, VLCKit) do not do yet: skipping intros, forced-only and
-   backup languages, the subtitles' look */
-var PHONE_NOT_YET = [
-  'skipIntro',
-  'forcedSubs',
-  'subsLang2',
-  'defaultAudioTrack2',
-  'subtitleSize',
-  'subsColor',
-  'subsOutlineColor',
-  'subsBgStyle'
-];
+   backup languages, hiding sounds, and the whole group of the subtitles' look */
+var PHONE_NOT_YET = ['skipIntro', 'forcedSubs', 'subsNoSdh', 'subsLang2', 'defaultAudioTrack2'];
 /* "Ask" asks on a TV's Best button; the phone's Best does not ask */
 var NO_ASK = ['preferredSourceQuality', 'preferredSourceLanguage'];
 function phoneDefs(L) {
@@ -88,6 +78,7 @@ function phoneDefs(L) {
 function phoneCategories(L) {
   var groups = [{ name: L.tx('phoneGroup'), id: 'phone', items: phoneDefs(L) }];
   L.settingsCategories().forEach(function (c) {
+    if (c.id === 'subtitleLook') return;
     var items = c.items
       .filter(function (d) {
         return TV_ONLY.indexOf(d.k) < 0 && PHONE_NOT_YET.indexOf(d.k) < 0;

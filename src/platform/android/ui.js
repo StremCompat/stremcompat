@@ -13,3 +13,5 @@ function installUpdate(info, onStatus, done) {
 function openUpdater() {
   return false;
 }
+/* only the app draws the subtitles inside a file */
+var TV_DRAWS_SUBTITLES = false;

@@ -272,13 +272,28 @@ async function main() {
     );
     var fontEval = await protocol.call('Runtime.evaluate', {
       expression:
-        "(function(){var faces=[];document.fonts.forEach(function(f){faces.push(f.weight+':'+f.status);});return faces.join(',');})()",
+        "(function(){var faces=[];document.fonts.forEach(function(f){if(f.status!=='unloaded')faces.push(f.weight+':'+f.status);});return faces.join(',');})()",
       returnByValue: true
     });
     assert.strictEqual(
       fontEval.result.value,
       '400:loaded,700:loaded',
-      'Chromium 38 could not load the Inter font faces'
+      'Chromium 38 could not load the Inter font faces, or loaded alphabets nothing shows'
+    );
+    /* a letter of another alphabet brings its own part of the font, and is drawn with it */
+    await protocol.call('Runtime.evaluate', {
+      expression:
+        "['\u0142\u0159\u011f\u0151','\u03b1\u03c9','\u0416\u0457'].forEach(function(t,i){document.fonts.load('400 40px Inter',t).then(function(f){function w(family){var c=document.createElement('canvas').getContext('2d');c.font='400 40px '+family;return c.measureText(t).width;}(window.__alphabets=window.__alphabets||[])[i]=f.length&&w('Inter,monospace')!==w('monospace');});})"
+    });
+    await delay(400);
+    var alphabetEval = await protocol.call('Runtime.evaluate', {
+      expression: 'JSON.stringify(window.__alphabets)',
+      returnByValue: true
+    });
+    assert.strictEqual(
+      alphabetEval.result.value,
+      '[true,true,true]',
+      'Chromium 38 did not draw Polish, Greek or Russian letters with Inter'
     );
     for (var sa = 0; sa < 8; sa++) await key(39);
     var seeAllEval = await protocol.call('Runtime.evaluate', {
@@ -345,6 +360,27 @@ async function main() {
     var moved = JSON.parse(movedEval.result.value);
     assert.strictEqual(moved.focused, 3, 'Chromium 38 remote Down did not skip a failed catalog');
     assert.notStrictEqual(moved.transform, 'translateY(0px)', 'Chromium 38 catalog board did not move');
+    /* the wheel goes up a row and back down; a second notch at once is the same turn of it */
+    async function wheel(deltaY) {
+      await protocol.call('Runtime.evaluate', {
+        expression:
+          "for(var n=0;n<2;n++)document.body.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,clientX:640,clientY:500,deltaY:" +
+          deltaY +
+          '}));'
+      });
+      await delay(250);
+      var row = await protocol.call('Runtime.evaluate', {
+        expression:
+          "(function(){var rows=document.querySelectorAll('#rows>.row');for(var i=0;i<rows.length;i++)if(rows[i].querySelector('.card.f'))return i;return -1;})()",
+        returnByValue: true
+      });
+      return row.result.value;
+    }
+    var wheelRows = [await wheel(-120), await wheel(120)];
+    assert.ok(
+      wheelRows[0] < 3 && wheelRows[1] === 3,
+      'the wheel of the Magic Remote did not move through the rows: ' + wheelRows
+    );
 
     await protocol.call('Runtime.evaluate', { expression: "document.querySelector('.card.f').click()" });
     await delay(120);
@@ -550,7 +586,7 @@ async function main() {
           })
         ).result.value
       );
-      if (idle.mode === 'video') break;
+      if (idle.mode === 'video' && !idle.bar) break;
       await delay(500);
     }
     assert.deepStrictEqual(

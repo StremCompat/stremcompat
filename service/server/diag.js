@@ -56,11 +56,14 @@ var EVENT_KINDS = {
     streamref_failed: 1,
     play_rejected: 1,
     addon_unavailable: 1,
-    network_unreachable: 1
+    network_unreachable: 1,
+    app_ended: 1
   },
   events = [];
 function recordEvent(kind, detail) {
   if (!EVENT_KINDS[kind]) return;
+  /* the TV ends apps when memory runs out: the least there was tells whether that was it */
+  if (kind === 'app_ended') detail += ' · ' + minAvailable + ' MB';
   events.push({ at: Date.now(), kind: kind, detail: String(detail || '').slice(0, 80) });
   if (events.length > 8) events.shift();
 }

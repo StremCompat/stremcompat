@@ -49,7 +49,8 @@ function tokens(text) {
 }
 /* The page starts before the service does, so what it paints first cannot come from the service. */
 function inlineAssets(text) {
-  ['inter-latin-400.woff', 'inter-latin-700.woff'].forEach(function (name) {
+  fs.readdirSync(path.join(root, 'service', 'fonts')).forEach(function (name) {
+    if (!/\.woff$/.test(name)) return;
     var data = fs.readFileSync(path.join(root, 'service', 'fonts', name)).toString('base64');
     text = text.split('/fonts/' + name).join('data:font/woff;base64,' + data);
   });

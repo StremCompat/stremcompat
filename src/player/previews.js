@@ -65,7 +65,12 @@ function hitNode(target, node) {
   for (var n = target; n && n !== document.body; n = n.parentNode) if (n === node) return true;
   return false;
 }
+/* outside the menus Up and Down are the player's own controls, which the wheel leaves alone */
+wheelToKeys(function () {
+  return mode === 'menu';
+});
 document.addEventListener('mouseover', function (e) {
+  if (movedByWheel(e)) return;
   var i;
   if (mode === 'menu') {
     var mis = menu.querySelectorAll('.mi');

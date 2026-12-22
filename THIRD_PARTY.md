@@ -42,7 +42,7 @@ The iPhone and iPad app carries the same nodejs-mobile (Node.js for iOS, MIT), t
 
 ## Bundled font
 
-`service/fonts/` contains the Latin subset of [Inter](https://github.com/rsms/inter) in its regular (400) and bold (700) weights, taken from the `@fontsource/inter` 5.1.0 package as WOFF 1 files (Chromium 38 rejects current WOFF2 files). Inter is copyright 2016 The Inter Project Authors and is distributed under the SIL Open Font License 1.1, reproduced in `service/fonts/OFL.txt`.
+`service/fonts/` contains the Latin, extended Latin, Greek and Cyrillic subsets of [Inter](https://github.com/rsms/inter) in its regular (400) and bold (700) weights, taken from the `@fontsource/inter` package (5.1.0 for Latin, 5.3.2 for the others) as WOFF 1 files (Chromium 38 rejects current WOFF2 files). Inter is copyright 2016 The Inter Project Authors and is distributed under the SIL Open Font License 1.1, reproduced in `service/fonts/OFL.txt`.
 
 ## Build tooling and platform documentation
 

@@ -24,7 +24,6 @@ function pointerBoard(target, board, activate) {
     board.rowIdx = r;
     board.top = false;
     row.col = i;
-    topNav.active = false;
     board.paint();
     board.hero();
     if (activate && row.items[i]) openItem(row.items[i]);
@@ -33,7 +32,7 @@ function pointerBoard(target, board, activate) {
   return false;
 }
 function pointerUI(target, activate) {
-  var i, r, row, def;
+  var i;
   if (serverPanel.open) {
     i = pointerIndex(target, serverPanel.els);
     if (i >= 0) {
@@ -140,6 +139,16 @@ function pointerUI(target, activate) {
     }
     return true;
   }
+  /* something of the screen pointed at takes the focus from the side menu, which closes */
+  var menuOpen = topNav.active;
+  topNav.active = false;
+  var hit = pointerScreen(target, activate);
+  if (!hit) topNav.active = menuOpen;
+  else if (menuOpen) topNav.paint();
+  return hit;
+}
+function pointerScreen(target, activate) {
+  var i, r, row, def;
   if (SCR === 'login') {
     if (target === $('lgBtn') || target.parentNode === $('lgBtn')) {
       login.zone = 'btn';
@@ -228,7 +237,6 @@ function pointerUI(target, activate) {
   if (SCR === 'search') {
     i = pointerIndex(target, search.keyEls);
     if (i >= 0) {
-      topNav.active = false;
       search.zone = 'keys';
       search.keyIdx = i;
       if (activate) search.press(SEARCH_KEYS[i]);
@@ -237,7 +245,6 @@ function pointerUI(target, activate) {
     }
     i = pointerIndex(target, search.recentEls);
     if (i >= 0) {
-      topNav.active = false;
       search.zone = 'recent';
       search.recentIdx = i;
       search.paint();
@@ -260,10 +267,8 @@ function pointerUI(target, activate) {
   if (SCR === 'addons') {
     i = pointerIndex(target, addonPanel.els);
     if (i >= 0) {
-      topNav.active = false;
       addonPanel.idx = i;
       addonPanel.paint();
-      topNav.paint();
       if (activate) addonPanel.activate(i);
       return true;
     }
@@ -331,7 +336,7 @@ on(
   document,
   'mouseover',
   function (e) {
-    if (!pointerOff()) queuePointerHover(e.target);
+    if (!pointerOff() && !movedByWheel(e)) queuePointerHover(e.target);
   },
   false
 );
@@ -359,6 +364,9 @@ on(
   },
   false
 );
+wheelToKeys(function () {
+  return !pointerOff();
+});
 /* idle trailer: after 10s the UI melts away; the focused title's trailer plays
    muted (no subs) behind the artwork, and once it's actually rolling the whole
    foreground fades to 0. 360p to stay easy on RAM; any key kills it instantly. */

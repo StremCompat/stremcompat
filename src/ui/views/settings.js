@@ -61,6 +61,8 @@ var settings = {
     this.fdefs = [];
     this.idx = 0;
     $('setAcct').style.display = cat.id === 'account' || cat.id === 'logout' ? '' : 'none';
+    $('setWrap').className = cat.id === 'subtitleLook' ? 'preview' : '';
+    this.paintPreview();
     var hd = document.createElement('div');
     hd.className = 'setgrp';
     hd.textContent = cat.name;
@@ -83,6 +85,34 @@ var settings = {
       this.paintValue(i);
     }
     this.paintServerAddress();
+    this.paint();
+  },
+  /* a line of subtitles as the player draws it with what is chosen, above the options of its look */
+  paintPreview: function () {
+    if (this.cats[this.catIdx].id !== 'subtitleLook') return;
+    var line = $('setPreview').getElementsByTagName('span')[0],
+      size = parseInt(lsRaw('subtitleSize', '2'), 10);
+    line.style.cssText = subtitleCss({
+      size: subSizeOf(SIZEPCT[size] ? size : 2),
+      color: lsRaw('subsColor', '#ffffff'),
+      opacity: lsRaw('subsOpacity', '1'),
+      outline: lsRaw('subsOutlineColor', '#000000'),
+      outlineWidth: SUB_OUTLINES[lsRaw('subsOutlineWidth', 'normal')]
+        ? lsRaw('subsOutlineWidth', 'normal')
+        : 'normal',
+      shadow: lsRaw('subsShadow', 'false') === 'true',
+      background: parseFloat(lsRaw('subsBgStyle', '0')) || 0
+    });
+    line.textContent = tx('subtitlePreview');
+    /* the box stands for the bottom of the screen, where Position moves the line */
+    line.parentNode.style.bottom = lsRaw('subsBottom', '8') * 1.5 + '%';
+  },
+  /* an option that shows or hides others changed: the group again, with the focus where it was */
+  redrawCat: function () {
+    var idx = this.idx;
+    this.cats = settingsCategories();
+    this.showCat();
+    this.idx = Math.min(idx, this.els.length - 1);
     this.paint();
   },
   /* a switch for on and off, otherwise the chosen value */
@@ -296,6 +326,11 @@ var settings = {
     storeSetting(def, def.opts[ci][0]);
     if (def.k === 'uiTextSize') applyTextSize();
     if (def.k === 'uiLook') lookChosen();
+    this.paintPreview();
+    if (def.k === 'enableDefaultAudioTrack') {
+      this.redrawCat();
+      return true;
+    }
     if (def.k === 'uiMode' || def.k === UI_LANG_KEY) {
       if (def.k === UI_LANG_KEY) setUILanguage(def.opts[ci][0]);
       this.enter(true);
@@ -330,6 +365,7 @@ var settings = {
         setUILanguage(old.v);
         this.enter(true);
       } else this.paintValue(idx);
+      this.paintPreview();
     }
     this.paint();
   },
@@ -401,4 +437,7 @@ var settings = {
     this.paint();
     return true;
   }
+};
+window.__SC_PAINT_SUBTITLE_PREVIEW__ = function () {
+  settings.paintPreview();
 };

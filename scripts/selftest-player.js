@@ -162,7 +162,7 @@ function subtitlePrefs(stored) {
     xhr: function () {}, showToast: function () {}, subEl: element('sub'), window: { innerHeight: 720 },
     defaultMediaLanguage: function () { return 'por'; }
   };
-  vm.runInNewContext(src('player/subtitles.js') + ';this.__out={sub:WANTSUB,aud:WANTAUD,delay:subDelay,size:subSize};', ctx);
+  vm.runInNewContext(src('shared/subtitle-look.js') + src('player/subtitles.js') + ';this.__out={sub:WANTSUB,aud:WANTAUD,delay:subDelay,size:subSize};', ctx);
   return ctx.__out;
 }
 assert.strictEqual(subtitlePrefs({}).sub, 'por', 'never configured, the subtitle language did not follow the interface');
@@ -170,7 +170,7 @@ assert.strictEqual(subtitlePrefs({}).size, 38, 'the usual subtitle size is not 5
 assert.strictEqual(subtitlePrefs({ subtitleSize: '4' }).size, 53, 'the size of Settings did not scale the usual one');
 (function () {
   var c = {};
-  vm.runInNewContext(/function withoutSdh[\s\S]*?\n}\n/.exec(src('player/subtitles.js'))[0], c);
+  vm.runInNewContext(/function withoutSdh[\s\S]*?\n}\n/.exec(src('shared/subtitle-look.js') + src('player/subtitles.js'))[0], c);
   assert.strictEqual(c.withoutSdh('[MUSIC]\nJOHN: Hello there (laughs)\n- Bye'), 'Hello there\n- Bye', 'the sounds or the speaker were not taken out of a line');
   assert.strictEqual(c.withoutSdh('Ele disse: oi'), 'Ele disse: oi', 'an ordinary line lost its words');
 })();
@@ -183,7 +183,7 @@ assert.strictEqual(subtitlePrefs({ subtitleSize: '4' }).size, 53, 'the size of S
     xhr: function () {}, showToast: function () {}, subEl: element('sub'), window: { innerHeight: 720 },
     defaultMediaLanguage: function () { return 'por'; }, keepSetting: function (k, v) { kept[k] = String(v); }
   };
-  vm.runInNewContext(src('player/subtitles.js') + ';stepSubSize(1);this.size=subSize;stepSubSize(9);this.top=subSize;', ctx);
+  vm.runInNewContext(src('shared/subtitle-look.js') + src('player/subtitles.js') + ';stepSubSize(1);this.size=subSize;stepSubSize(9);this.top=subSize;', ctx);
   assert.strictEqual(kept.subtitleSize, '6', 'Bigger in the player was not kept as the size of Settings');
   assert.strictEqual(ctx.size, 46, 'Bigger did not grow the subtitles one step (120%)');
   assert.strictEqual(ctx.top, 69, 'the size went past the largest step');
@@ -329,7 +329,7 @@ assert.strictEqual(subtitlePrefs({ enableDefaultAudioTrack: 'true' }).aud, 'por'
     showToast: function () { toasts++; }, subEl: element('sub'), P: {}, window: {},
     defaultMediaLanguage: function () { return 'por'; }
   };
-  vm.runInNewContext(src('player/subtitles.js') + ';setEmbSub(2,0);pollEmbCues();pollEmbCues();this.state=curSub;', ctx);
+  vm.runInNewContext(src('shared/subtitle-look.js') + src('player/subtitles.js') + ';setEmbSub(2,0);pollEmbCues();pollEmbCues();this.state=curSub;', ctx);
   assert.strictEqual(toasts, 1, 'a subtitle kept on storage kept loading again');
   assert.strictEqual(requests.length, 1, 'the player kept asking for a complete subtitle');
   assert.strictEqual(ctx.state, 'emb:2', 'the menu lost the subtitle in use');
@@ -337,18 +337,146 @@ assert.strictEqual(subtitlePrefs({ enableDefaultAudioTrack: 'true' }).aud, 'por'
 
 // ---- the line on screen takes a new style at once, even paused (subtitles.js restyleSub) ----
 (function () {
-  var spans = [], sub = element('sub');
-  sub.appendChild = function (el) { spans.push(el); };
+  var page = subtitlePage(), sub = page.sub;
   var ctx = {
     ID: 'tt9', TYPE: '', VID: '', URL: '', localStorage: memoryStorage({}), HAS_MEDIA_TOOLS: true,
     v: { addEventListener: function () {}, textTracks: [], currentTime: 5, paused: true },
-    document: { getElementById: element, createElement: element },
+    document: page.document,
     xhr: function () {}, showToast: function () {}, subEl: sub, P: {}, window: { innerHeight: 1080 },
     defaultMediaLanguage: function () { return 'por'; }
   };
-  vm.runInNewContext(src('player/subtitles.js') + ';curSub="ext:a";cues=[{s:0,e:10,t:"Hello"}];renderSub();subSize=80;restyleSub();', ctx);
-  assert.strictEqual(spans.length, 2, 'the line on screen was not drawn again with the new style');
-  assert.ok(/font-size:80px/.test(spans[1].style.cssText), 'the line drawn again did not take the new size');
+  vm.runInNewContext(src('shared/subtitle-look.js') + src('player/subtitles.js') + ';curSub="ext:a";cues=[{s:0,e:10,t:"Hello"}];renderSub();subSize=80;restyleSub();', ctx);
+  assert.strictEqual(page.text(sub), 'Hello', 'the line on screen was not drawn again with the new style');
+  assert.ok(/font-size:80px/.test(sub.children[0].children[0].style.cssText), 'the line drawn again did not take the new size');
+})();
+
+// ---- several lines at once, and the look the file gives them (subtitles.js renderSub) ----
+/* as much of a page as the subtitles draw on */
+function subtitlePage() {
+  function node(tag) {
+    var own = '', el = { tag: tag, style: { cssText: '' }, children: [] };
+    el.insertBefore = function (child, before) {
+      var at = before ? el.children.indexOf(before) : el.children.length;
+      el.children.splice(at, 0, child);
+    };
+    el.appendChild = function (child) { el.insertBefore(child, null); };
+    Object.defineProperty(el, 'textContent', {
+      get: function () { return own + el.children.map(function (c) { return c.textContent; }).join('/'); },
+      set: function (t) { own = t; el.children = []; }
+    });
+    return el;
+  }
+  return { sub: node('sub'), document: { getElementById: node, createElement: node }, text: function (el) { return el.textContent; } };
+}
+(function () {
+  function draw(cues, at, stored, video) {
+    var page = subtitlePage();
+    var ctx = {
+      ID: 'tt9', TYPE: '', VID: '', URL: '', localStorage: memoryStorage(stored || {}), HAS_MEDIA_TOOLS: true,
+      v: Object.assign({ addEventListener: function () {}, textTracks: [], currentTime: at, style: {} }, video),
+      document: page.document, given: cues,
+      xhr: function () {}, showToast: function () {}, subEl: page.sub, P: {}, window: { innerWidth: 1920, innerHeight: 1080 },
+      defaultMediaLanguage: function () { return 'por'; }
+    };
+    vm.runInNewContext(src('shared/subtitle-look.js') + src('player/subtitles.js') + ';curSub="ext:a";cues=given;renderSub();', ctx);
+    return page.sub;
+  }
+  var sign = { s: 1, e: 10, t: 'SIGN', l: { a: 8 } }, talk = { s: 3, e: 5, t: 'Hello' };
+  assert.strictEqual(draw([sign, talk], 4).textContent, 'Hello/SIGN', 'a line said while a sign shows was not drawn');
+  assert.ok(/top:6%/.test(draw([sign, talk], 4).children[1].style.cssText), 'a sign of the top was not put there');
+  assert.strictEqual(draw([sign, talk], 6).textContent, 'SIGN', 'the line stayed after its end');
+  var first = { s: 1, e: 6, t: 'First' }, second = { s: 2, e: 6, t: 'Second' };
+  assert.strictEqual(draw([first, second], 3).textContent, 'Second/First', 'a new line moved the one already on screen');
+  assert.strictEqual(draw([{ s: 1, e: 6, t: 'A' }, { s: 1, e: 6, t: 'B' }], 3).textContent, 'A/B', 'two lines that start together lost their order');
+  assert.strictEqual(draw([{ s: 1, e: 6, t: 'A', l: { a: 8 } }, { s: 1, e: 6, t: 'B', l: { a: 8 } }], 3).textContent, 'A/B', 'two signs that start together lost their order');
+  assert.strictEqual(draw([{ s: 1, e: 3.1, t: 'Old' }, { s: 3, e: 5, t: 'New' }], 3.05).textContent, 'New', 'a line that runs into the next one flashed over it');
+  assert.strictEqual(draw([{ s: 1, e: 3, t: 'Old' }, { s: 3, e: 5, t: 'New' }], 3).textContent, 'New', 'a line was still there at its very end');
+  assert.strictEqual(draw([sign, Object.assign({}, sign, { s: 1.5 })], 4).textContent, 'SIGN', 'a sign over its own copy was drawn twice');
+  var many = [1, 2, 3, 4, 5, 6].map(function (n) { return { s: n / 10, e: 9, t: 'L' + n }; });
+  assert.strictEqual(draw(many, 4).textContent, 'L6/L5/L4', 'more lines than anyone can read were drawn in one place');
+
+  var point = { s: 1, e: 9, t: 'SHOP', l: { a: 5, x: 0.25, y: 0.5, z: 0.05, c: '#ff0000' } };
+  /* a 2.4:1 film on a 16:9 screen: the picture is 1920x800, 140 px from the top */
+  var placed = draw([point], 4, {}, { videoWidth: 1920, videoHeight: 800 }).children[0];
+  assert.ok(/left:480px;top:540px/.test(placed.style.cssText), 'a sign was not put at its point of the picture: ' + placed.style.cssText);
+  assert.ok(/translate\(-50%,-50%\)/.test(placed.style.cssText), 'a sign was not centred on its point');
+  assert.ok(/font-size:32px;.*color:#ff0000;$/.test(placed.children[0].style.cssText), 'a sign lost its colour or its size: ' + placed.children[0].style.cssText);
+  var plain = draw([point], 4, { assStyle: 'false' });
+  assert.ok(plain.children[0].style.cssText === '' && !/ff0000/.test(plain.children[0].children[0].style.cssText), 'the look of the file was used though Settings turns it off');
+
+  var pieces = { s: 1, e: 9, t: 'one word [x]', r: [{ t: 'one ' }, { t: 'word', i: 1 }, { t: ' [x]' }] };
+  var line = draw([pieces], 4).children[0].children[0];
+  assert.deepStrictEqual(line.children.map(function (p) { return p.textContent + (/font-style:italic/.test(p.style.cssText) ? '*' : ''); }), ['one ', 'word*', ' [x]'], 'the word in italic was not told apart');
+  assert.strictEqual(draw([pieces], 4, { subsNoSdh: 'true' }).textContent, 'one word', 'the sounds came back with the pieces of a line');
+})();
+
+// ---- a file too heavy to extract from: the TV's own player draws the track (subtitles.js letTvDraw) ----
+(function () {
+  function session(accepts) {
+    var clock = 1000, asked = [], toasts = [], answer = { cues: [], done: false };
+    var ctx = {
+      ID: 'tt9', TYPE: '', VID: '', URL: 'u', localStorage: memoryStorage({}), HAS_MEDIA_TOOLS: true, Date: { now: function () { return clock; } },
+      v: {
+        addEventListener: function () {}, textTracks: [], currentTime: 100, paused: false,
+        tvTextTrack: function (n, cb) { asked.push(n); if (cb) cb(accepts); }, tvTextSize: function () {}
+      },
+      document: { getElementById: element, createElement: element },
+      xhr: function (url, cb) { cb(url.indexOf('/subtitle-start') === 0 ? { started: true } : answer); },
+      showToast: function (m) { toasts.push(m); }, subEl: element('sub'), P: { tvDrawsSubs: 'tv', subtitleFailed: 'failed' }, window: {},
+      defaultMediaLanguage: function () { return 'por'; }
+    };
+    vm.runInNewContext(src('shared/subtitle-look.js') + src('player/subtitles.js') + ';this.pick=setEmbSub;this.poll=pollEmbCues;this.polling=function(){return embN};this.signsOnly=function(){embTracks=[{n:3,name:"Signs & Songs"}]};', ctx);
+    ctx.after = function (sec, j) {
+      clock += sec * 1000;
+      answer = Object.assign({ cues: [], done: false }, j);
+      ctx.poll();
+    };
+    ctx.asked = asked;
+    ctx.toasts = toasts;
+    ctx.pick(3, 1);
+    return ctx;
+  }
+  var slow = session(true);
+  slow.after(4);
+  slow.after(8);
+  assert.deepStrictEqual(slow.asked, [], 'the server was given no time to read the track');
+  slow.after(8);
+  assert.deepStrictEqual(slow.asked, [1], 'a track that never came was not given to the TV, by its place among the text tracks');
+  assert.strictEqual(slow.v.tvTrackOn, true, 'the track the TV draws was not marked as such');
+  assert.strictEqual(slow.toasts.pop(), 'tv', 'the change to the TV was not said');
+  assert.strictEqual(slow.polling(), -1, 'the server went on reading a track the TV draws');
+  var fine = session(true);
+  fine.after(4, { cues: [{ s: 130, e: 132, t: 'x' }] });
+  fine.after(30);
+  assert.deepStrictEqual(fine.asked, [], 'a track read ahead of the film was taken from the server');
+  var mark = session(true);
+  mark.after(4, { cues: [{ s: 0, e: 1400, t: 'watermark' }] });
+  mark.after(16);
+  assert.deepStrictEqual(mark.asked, [1], 'a watermark passed for the lines of the film');
+  var signs = session(true);
+  signs.signsOnly();
+  signs.after(4);
+  signs.after(16);
+  assert.deepStrictEqual(signs.asked, [], 'a track of signs, quiet for minutes, passed for a slow one');
+  var paused = session(true);
+  paused.v.paused = true;
+  paused.after(4);
+  paused.after(60);
+  assert.deepStrictEqual(paused.asked, [], 'time spent paused counted as the track being late');
+  var refused = session(false);
+  refused.after(4);
+  refused.after(16);
+  refused.after(20);
+  refused.after(20);
+  assert.deepStrictEqual(refused.asked, [1], 'a TV that refused the track was asked again');
+  assert.strictEqual(refused.polling(), 3, 'the server stopped reading though the TV refused the track');
+  var broken = session(true);
+  broken.after(4, { err: 'ffmpeg failed', done: true, final: true });
+  assert.deepStrictEqual(broken.asked, [1], 'a track the server could not read was not tried on the TV');
+  var neither = session(false);
+  neither.after(4, { err: 'ffmpeg failed', done: true, final: true });
+  neither.after(4, { err: 'ffmpeg failed', done: true, final: true });
+  assert.strictEqual(neither.toasts.pop(), 'failed', 'a track nobody could read was not said to have failed');
 })();
 
 // ---- backup languages, and a subtitle from inside the file chosen before (subtitles.js) ----
@@ -361,7 +489,7 @@ function languagePlayer(stored, tracks, audio) {
     xhr: function (url, cb) { cb({ tracks: tracks || [] }); }, showToast: function () {}, subEl: element('sub'), P: { subtitles: '' }, window: {}, UI_LANG: 'pt-BR',
     defaultMediaLanguage: function () { return 'por'; }
   };
-  vm.runInNewContext(src('player/subtitles.js') + ';' +
+  vm.runInNewContext(src('shared/subtitle-look.js') + src('player/subtitles.js') + ';' +
     'setExtSub=function(u){curSub="ext:"+u;this.chosen.ext=u}.bind(this);setEmbSub=function(n){curSub="emb:"+n;this.chosen.emb=n}.bind(this);' +
     'this.withSubs=function(l){extSubs=l;autoSub()};this.autoAudio=autoAudio;', Object.assign(ctx, { chosen: chosen }));
   ctx.listeners = listeners;
@@ -409,7 +537,7 @@ assert.strictEqual(fits.chosen.ext, 'same', 'the subtitle made for this release 
     showToast: function () {}, subEl: element('sub'), P: { subtitles: '' }, window: {}, UI_LANG: 'pt-BR',
     defaultMediaLanguage: function () { return 'por'; }, releaseSubHold: function () {}
   };
-  vm.runInNewContext(src('player/subtitles.js') + ';this.withSubs=function(l){extSubs=l;autoSub()};this.cur=function(){return curSub};', ctx);
+  vm.runInNewContext(src('shared/subtitle-look.js') + src('player/subtitles.js') + ';this.withSubs=function(l){extSubs=l;autoSub()};this.cur=function(){return curSub};', ctx);
   ctx.withSubs([
     { lang: 'pob', name: 'Portuguese (Brazil)', u: 'broken', fit: 5 },
     { lang: 'por', name: 'Portuguese', u: 'portugal' },
@@ -462,7 +590,7 @@ var busyCtx = {
   document: { getElementById: element, createElement: element }, location: { search: '' },
   xhr: function () {}, showToast: function () {}, subEl: element('sub'), window: {}
 };
-vm.runInNewContext('function defaultMediaLanguage(){return "por"}' + src('player/subtitles.js'), busyCtx);
+vm.runInNewContext('function defaultMediaLanguage(){return "por"}' + src('shared/subtitle-look.js') + src('player/subtitles.js'), busyCtx);
 assert.strictEqual(vm.runInNewContext('playerBusy()', busyCtx), false, 'the controls were held with nothing loading');
 vm.runInNewContext('embTracksLoading = true', busyCtx);
 assert.strictEqual(vm.runInNewContext('playerBusy()', busyCtx), true, 'the controls could hide while the track list was loading');
@@ -490,7 +618,7 @@ function holdSession(paused) {
     setTimeout: function (f) { timers.push(f); return timers.length; }, clearTimeout: function (i) { timers[i - 1] = null; },
     setInterval: function () { return 99; }, clearInterval: function () {}
   };
-  vm.runInNewContext('function defaultMediaLanguage(){return "por"}' + src('player/subtitles.js'), ctx);
+  vm.runInNewContext('function defaultMediaLanguage(){return "por"}' + src('shared/subtitle-look.js') + src('player/subtitles.js'), ctx);
   ctx.fireTimer = function () { timers.filter(Boolean).forEach(function (f) { f(); }); };
   ctx.answer = function (j) { xhrs.shift()(j); };
   ctx.toasts = toasts;
@@ -711,7 +839,7 @@ assert.strictEqual(pushed, true, 'leaving the player would wait for a push that 
 
 // ---- the settings menu shows what is in use (menus.js) ----
 (function () {
-  var subtitleCode = src('player/subtitles.js');
+  var subtitleCode = src('shared/subtitle-look.js') + src('player/subtitles.js');
   var label = subtitleCode.slice(subtitleCode.indexOf('function selectedLabel'), subtitleCode.indexOf('function eh('));
   function player(curSub, tracks, extSubs, more) {
     more = more || {};
@@ -803,7 +931,7 @@ assert.strictEqual(pushed, true, 'leaving the player would wait for a push that 
       xhr: function () {}, showToast: function () {}, subEl: element('sub'), P: { subtitles: '' }, window: {}, UI_LANG: 'en',
       defaultMediaLanguage: function () { return 'eng'; }, releaseSubHold: function () {}
     };
-    vm.runInNewContext(src('player/subtitles.js') + ';this.emb=setEmbSub;this.off=subsOff;', ctx);
+    vm.runInNewContext(src('shared/subtitle-look.js') + src('player/subtitles.js') + ';this.emb=setEmbSub;this.off=subsOff;', ctx);
     ctx.emb(3, 1);
     assert.deepStrictEqual(asked, [1], 'the TV was given the place among every subtitle, not among its text tracks');
     assert.strictEqual(ctx.v.tvTrackOn, true, 'a track the TV took was not marked as drawn by it');

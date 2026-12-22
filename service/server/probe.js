@@ -99,6 +99,12 @@ function probeStreams(u, cb) {
   });
 }
 
+/* the streams of a file already read, or null: for who can do without them */
+function knownStreams(u) {
+  return cache[u] ? cache[u].streams : null;
+}
+
 module.exports = {
+  knownStreams: knownStreams,
   probeStreams: probeStreams
 };

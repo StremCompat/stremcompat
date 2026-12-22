@@ -26,4 +26,33 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: node scripts/build-ui.js --check
+      # the bootstrap runs on the TV's oldest Node, the interface and the player on Chromium 38
+      - run: node scripts/verify-es5.js service/launch.js service/profile.js service/player/player-client.js
+      - run: node scripts/verify-frontend.js service chrome38
       - run: npm test
+
+  # the browser of webOS 3, the oldest TV supported
+  chromium38:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: .cache/chromium38
+          key: chromium38-290052
+      - name: Chromium 38
+        shell: pwsh
+        run: |
+          if (Test-Path .cache/chromium38/runtime/chrome-win32/chrome.exe) { exit 0 }
+          New-Item -ItemType Directory -Force .cache/chromium38 | Out-Null
+          $zip = '.cache/chromium38/chromium-win-290052.zip'
+          Invoke-WebRequest https://commondatastorage.googleapis.com/chromium-browser-snapshots/Win/290052/chrome-win32.zip -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne '04368831C13AF50F6DA85DFC4715D9507671CD59B24035FD91CD091C619A5296') { throw 'Unexpected Chromium 38 download' }
+          Expand-Archive $zip .cache/chromium38/runtime
+          Remove-Item $zip
+      - run: npm run test:chrome38
